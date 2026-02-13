@@ -1,0 +1,879 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ZZStructure — Chord Diagram</title>
+<style>
+  /* ═══ RESET & BASE ═══ */
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #0a0b14; color: #c8cad0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+
+  /* ═══ OVERLAY HEADER ═══ */
+  #header {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+    display: flex; align-items: center; gap: 16px;
+    padding: 12px 20px;
+    background: linear-gradient(180deg, rgba(10,11,20,0.92) 0%, rgba(10,11,20,0.6) 70%, transparent 100%);
+    pointer-events: none;
+  }
+  #header > * { pointer-events: auto; }
+  #back-link {
+    color: #5a5e72; text-decoration: none; font-size: 13px;
+    transition: color 0.2s;
+  }
+  #back-link:hover { color: #c8cad0; }
+  #title {
+    font-size: 16px; font-weight: 600; color: #e2e4ea; letter-spacing: 0.3px;
+  }
+  #era-label {
+    font-size: 12px; color: #5a5e72; margin-left: 4px; font-weight: 400;
+  }
+
+  /* ═══ DIMENSION TOGGLES ═══ */
+  #dim-toggles {
+    display: flex; gap: 6px; margin-left: auto;
+  }
+  .dim-btn {
+    background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
+    color: #888; font-size: 11px; padding: 3px 10px; border-radius: 12px;
+    cursor: pointer; transition: all 0.2s; user-select: none; white-space: nowrap;
+  }
+  .dim-btn.active {
+    border-color: var(--dim-color); color: var(--dim-color);
+    background: rgba(255,255,255,0.06); text-shadow: 0 0 8px var(--dim-color);
+  }
+  .dim-btn .key-hint {
+    font-size: 9px; opacity: 0.4; margin-left: 3px; font-weight: 700;
+  }
+
+  /* ═══ SVG CONTAINER ═══ */
+  #chord-svg {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+  }
+
+  /* ═══ TIMELINE CONTROLS ═══ */
+  #timeline-bar {
+    position: fixed; bottom: 0; left: 0; right: 0; z-index: 100;
+    display: flex; align-items: center; gap: 12px;
+    padding: 14px 20px 18px;
+    background: linear-gradient(0deg, rgba(10,11,20,0.94) 0%, rgba(10,11,20,0.7) 60%, transparent 100%);
+    pointer-events: none;
+  }
+  #timeline-bar > * { pointer-events: auto; }
+  #play-btn {
+    width: 32px; height: 32px; border-radius: 50%;
+    background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12);
+    color: #c8cad0; font-size: 14px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: background 0.2s;
+  }
+  #play-btn:hover { background: rgba(255,255,255,0.12); }
+  #time-slider {
+    flex: 1; height: 4px; -webkit-appearance: none; appearance: none;
+    background: rgba(255,255,255,0.08); border-radius: 2px; outline: none;
+    cursor: pointer;
+  }
+  #time-slider::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 14px; height: 14px;
+    border-radius: 50%; background: #e2e4ea; border: 2px solid #0a0b14;
+    cursor: pointer; box-shadow: 0 0 6px rgba(255,255,255,0.3);
+  }
+  #time-slider::-moz-range-thumb {
+    width: 14px; height: 14px; border-radius: 50%;
+    background: #e2e4ea; border: 2px solid #0a0b14; cursor: pointer;
+  }
+  #time-label {
+    font-size: 12px; color: #8a8d9b; min-width: 40px; text-align: right;
+    white-space: nowrap;
+  }
+
+  /* ═══ INFO PANEL ═══ */
+  #info-panel {
+    position: fixed; bottom: 70px; left: 20px; z-index: 100;
+    background: rgba(10,11,20,0.88); border: 1px solid rgba(255,255,255,0.06);
+    border-radius: 8px; padding: 12px 16px; min-width: 200px;
+    opacity: 0; transform: translateY(8px);
+    transition: opacity 0.25s, transform 0.25s;
+    pointer-events: none; backdrop-filter: blur(10px);
+  }
+  #info-panel.visible { opacity: 1; transform: translateY(0); }
+  #info-name { font-size: 14px; font-weight: 600; color: #e2e4ea; margin-bottom: 2px; }
+  #info-subtitle { font-size: 11px; color: #5a5e72; margin-bottom: 6px; }
+  #info-faction { font-size: 11px; margin-bottom: 2px; }
+  #info-location { font-size: 11px; color: #5a5e72; }
+  #info-links { font-size: 11px; color: #5a5e72; margin-top: 6px; border-top: 1px solid rgba(255,255,255,0.06); padding-top: 6px; }
+  #info-links div { margin-bottom: 2px; }
+
+  /* ═══ TOOLTIP ═══ */
+  #tooltip {
+    position: fixed; z-index: 200; pointer-events: none;
+    background: rgba(10,11,20,0.92); border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 6px; padding: 8px 12px; font-size: 12px;
+    opacity: 0; transition: opacity 0.15s;
+    backdrop-filter: blur(8px); max-width: 260px;
+  }
+  #tooltip.visible { opacity: 1; }
+  #tooltip .tt-dim { font-weight: 600; margin-bottom: 2px; }
+  #tooltip .tt-pair { color: #8a8d9b; }
+
+  /* ═══ LEGEND (bottom-right) ═══ */
+  #legend {
+    position: fixed; bottom: 70px; right: 20px; z-index: 100;
+    font-size: 10px; color: #5a5e72;
+    display: flex; flex-direction: column; gap: 2px; align-items: flex-end;
+  }
+  .legend-row { display: flex; align-items: center; gap: 5px; }
+  .legend-swatch {
+    width: 10px; height: 3px; border-radius: 1px;
+  }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<div id="header">
+  <a id="back-link" href="./index.html">&larr; Back</a>
+  <div id="title">Chord Diagram <span id="era-label"></span></div>
+  <div id="dim-toggles"></div>
+</div>
+
+<!-- SVG -->
+<svg id="chord-svg"></svg>
+
+<!-- INFO PANEL -->
+<div id="info-panel">
+  <div id="info-name"></div>
+  <div id="info-subtitle"></div>
+  <div id="info-faction"></div>
+  <div id="info-location"></div>
+  <div id="info-links"></div>
+</div>
+
+<!-- TOOLTIP -->
+<div id="tooltip">
+  <div class="tt-dim"></div>
+  <div class="tt-pair"></div>
+</div>
+
+<!-- LEGEND -->
+<div id="legend"></div>
+
+<!-- TIMELINE -->
+<div id="timeline-bar">
+  <button id="play-btn">&#9654;</button>
+  <input type="range" id="time-slider" min="0" max="14" value="5" step="1">
+  <div id="time-label"></div>
+</div>
+
+<!-- DATA + ENGINE -->
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<script src="../shared/data.js"></script>
+<script src="../shared/zzengine.js"></script>
+
+<script>
+// ═══════════════════════════════════════════════════════════
+// INITIALIZATION
+// ═══════════════════════════════════════════════════════════
+const zz = createZZ();
+
+// State
+let currentTime = 5;
+let activeDims = new Set(ZZ_DIMENSIONS.map(d => d.id));
+let highlightedChar = null;  // id or null
+let highlightIndex = -1;     // for Tab cycling
+let isPlaying = false;
+let playInterval = null;
+
+// DOM refs
+const svg = d3.select('#chord-svg');
+const slider = document.getElementById('time-slider');
+const playBtn = document.getElementById('play-btn');
+const timeLabel = document.getElementById('time-label');
+const eraLabel = document.getElementById('era-label');
+const infoPanel = document.getElementById('info-panel');
+const tooltip = document.getElementById('tooltip');
+
+// ═══════════════════════════════════════════════════════════
+// DIMENSION TOGGLES
+// ═══════════════════════════════════════════════════════════
+const dimTogglesEl = document.getElementById('dim-toggles');
+ZZ_DIMENSIONS.forEach((dim, i) => {
+  const btn = document.createElement('div');
+  btn.className = 'dim-btn active';
+  btn.style.setProperty('--dim-color', dim.color);
+  btn.innerHTML = `${dim.label}<span class="key-hint">${i + 1}</span>`;
+  btn.dataset.dimId = dim.id;
+  btn.addEventListener('click', () => toggleDim(dim.id));
+  dimTogglesEl.appendChild(btn);
+});
+
+function toggleDim(dimId) {
+  if (activeDims.has(dimId)) activeDims.delete(dimId);
+  else activeDims.add(dimId);
+  updateDimButtons();
+  render();
+}
+
+function updateDimButtons() {
+  document.querySelectorAll('.dim-btn').forEach(btn => {
+    btn.classList.toggle('active', activeDims.has(btn.dataset.dimId));
+  });
+}
+
+// ═══════════════════════════════════════════════════════════
+// LEGEND
+// ═══════════════════════════════════════════════════════════
+const legendEl = document.getElementById('legend');
+ZZ_DIMENSIONS.forEach(dim => {
+  const row = document.createElement('div');
+  row.className = 'legend-row';
+  row.innerHTML = `<span style="color:${dim.color}">${dim.label}</span><span class="legend-swatch" style="background:${dim.color}"></span>`;
+  legendEl.appendChild(row);
+});
+
+// ═══════════════════════════════════════════════════════════
+// TIMELINE
+// ═══════════════════════════════════════════════════════════
+slider.addEventListener('input', () => {
+  currentTime = +slider.value;
+  highlightedChar = null;
+  highlightIndex = -1;
+  updateTimeLabel();
+  render();
+});
+
+playBtn.addEventListener('click', togglePlay);
+
+function togglePlay() {
+  isPlaying = !isPlaying;
+  playBtn.innerHTML = isPlaying ? '&#9646;&#9646;' : '&#9654;';
+  if (isPlaying) {
+    playInterval = setInterval(() => {
+      currentTime = (currentTime + 1) % 15;
+      slider.value = currentTime;
+      highlightedChar = null;
+      highlightIndex = -1;
+      updateTimeLabel();
+      render();
+    }, 2000);
+  } else {
+    clearInterval(playInterval);
+    playInterval = null;
+  }
+}
+
+function updateTimeLabel() {
+  const t = ZZ_TIMELINE[currentTime];
+  timeLabel.textContent = `${t.year}`;
+  eraLabel.textContent = `\u2014 ${t.label} (${t.year})`;
+}
+
+// ═══════════════════════════════════════════════════════════
+// CHORD DIAGRAM RENDERING
+// ═══════════════════════════════════════════════════════════
+
+// Persistent D3 groups
+let gOuter, gArcs, gChords, gLabels, gFactionLabels;
+let initialized = false;
+
+function initSVG() {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  svg.attr('width', w).attr('height', h).attr('viewBox', `0 0 ${w} ${h}`);
+
+  // Clear previous
+  svg.selectAll('*').remove();
+
+  // Background
+  svg.append('rect').attr('width', w).attr('height', h).attr('fill', '#0a0b14');
+
+  // Center group
+  gOuter = svg.append('g').attr('transform', `translate(${w / 2}, ${h / 2})`);
+  gChords = gOuter.append('g').attr('class', 'chords');
+  gArcs = gOuter.append('g').attr('class', 'arcs');
+  gLabels = gOuter.append('g').attr('class', 'labels');
+  gFactionLabels = gOuter.append('g').attr('class', 'faction-labels');
+  initialized = true;
+}
+
+function render() {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+
+  if (!initialized) initSVG();
+
+  svg.attr('width', w).attr('height', h).attr('viewBox', `0 0 ${w} ${h}`);
+  svg.select('rect').attr('width', w).attr('height', h);
+  gOuter.attr('transform', `translate(${w / 2}, ${h / 2})`);
+
+  // Compute radius
+  const padding = 100;
+  const radius = Math.min(w, h) / 2 - padding;
+  const innerRadius = radius - 18;
+  const outerRadius = radius;
+  const labelRadius = outerRadius + 14;
+
+  // Get data
+  const cells = zz.getActiveCells(currentTime);
+  const links = zz.getActiveLinks(currentTime, activeDims);
+
+  if (cells.length === 0) {
+    gArcs.selectAll('*').remove();
+    gChords.selectAll('*').remove();
+    gLabels.selectAll('*').remove();
+    gFactionLabels.selectAll('*').remove();
+    return;
+  }
+
+  // Sort by faction, then name
+  cells.sort((a, b) => {
+    if (a.faction < b.faction) return -1;
+    if (a.faction > b.faction) return 1;
+    return a.name.localeCompare(b.name);
+  });
+
+  // Build faction groups for gap calculation
+  const factions = [];
+  let currentFaction = null;
+  cells.forEach((c, i) => {
+    if (c.faction !== currentFaction) {
+      factions.push({ faction: c.faction, startIndex: i, count: 0 });
+      currentFaction = c.faction;
+    }
+    factions[factions.length - 1].count++;
+  });
+
+  const numFactions = factions.length;
+  const gapAngle = numFactions > 1 ? 0.04 : 0; // radians per gap
+  const totalGap = gapAngle * numFactions;
+  const availableAngle = 2 * Math.PI - totalGap;
+  const arcAngle = cells.length > 0 ? availableAngle / cells.length : 0;
+  const arcPadding = 0.005; // small padding between arcs within faction
+
+  // Compute start/end angles for each cell
+  const cellAngles = [];
+  let angle = 0;
+  const cellIdToIndex = new Map();
+  const factionBoundaries = []; // {faction, midAngle}
+
+  factions.forEach((fg, fi) => {
+    const factionStart = angle;
+    for (let i = 0; i < fg.count; i++) {
+      const idx = fg.startIndex + i;
+      const startAngle = angle + arcPadding;
+      const endAngle = angle + arcAngle - arcPadding;
+      cellAngles.push({
+        cell: cells[idx],
+        startAngle,
+        endAngle,
+        midAngle: (startAngle + endAngle) / 2,
+        index: idx,
+      });
+      cellIdToIndex.set(cells[idx].id, idx);
+      angle += arcAngle;
+    }
+    const factionEnd = angle;
+    factionBoundaries.push({
+      faction: fg.faction,
+      midAngle: (factionStart + factionEnd) / 2,
+      startAngle: factionStart,
+      endAngle: factionEnd,
+    });
+    angle += gapAngle; // gap between factions
+  });
+
+  // ── ARCS ──
+  const arcGen = d3.arc().innerRadius(innerRadius).outerRadius(outerRadius);
+
+  const arcSelection = gArcs.selectAll('.char-arc').data(cellAngles, d => d.cell.id);
+
+  arcSelection.exit()
+    .transition().duration(400).style('opacity', 0).remove();
+
+  const arcEnter = arcSelection.enter()
+    .append('path')
+    .attr('class', 'char-arc')
+    .style('opacity', 0)
+    .attr('cursor', 'pointer');
+
+  const arcMerge = arcEnter.merge(arcSelection);
+
+  arcMerge
+    .transition().duration(600)
+    .attr('d', d => arcGen({ startAngle: d.startAngle, endAngle: d.endAngle }))
+    .style('fill', d => {
+      if (highlightedChar && d.cell.id !== highlightedChar) {
+        const connected = getConnectedIds(highlightedChar, links);
+        return connected.has(d.cell.id) ? d.cell.factionColor : d.cell.factionColor;
+      }
+      return d.cell.factionColor;
+    })
+    .style('opacity', d => {
+      if (highlightedChar) {
+        if (d.cell.id === highlightedChar) return 1;
+        const connected = getConnectedIds(highlightedChar, links);
+        return connected.has(d.cell.id) ? 0.7 : 0.12;
+      }
+      return 0.85;
+    })
+    .style('stroke', d => {
+      if (highlightedChar && d.cell.id === highlightedChar) return '#fff';
+      return 'rgba(0,0,0,0.3)';
+    })
+    .style('stroke-width', d => (highlightedChar && d.cell.id === highlightedChar) ? 2 : 0.5);
+
+  // Arc events (on merged, not just enter)
+  arcMerge
+    .on('mouseenter', function(event, d) {
+      highlightedChar = d.cell.id;
+      highlightIndex = cellAngles.findIndex(ca => ca.cell.id === d.cell.id);
+      renderHighlight(cellAngles, links, innerRadius, outerRadius);
+      showInfoPanel(d.cell, links);
+    })
+    .on('mouseleave', function() {
+      highlightedChar = null;
+      highlightIndex = -1;
+      renderHighlight(cellAngles, links, innerRadius, outerRadius);
+      hideInfoPanel();
+    });
+
+  // ── CHORDS ──
+  // Filter links to only those between active cells
+  const activeCellIds = new Set(cells.map(c => c.id));
+  const activeLinks = links.filter(l =>
+    activeCellIds.has(l.source) && activeCellIds.has(l.target) &&
+    cellIdToIndex.has(l.source) && cellIdToIndex.has(l.target)
+  );
+
+  // Build chord paths
+  const chordData = activeLinks.map(link => {
+    const si = cellIdToIndex.get(link.source);
+    const ti = cellIdToIndex.get(link.target);
+    const sa = cellAngles[si];
+    const ta = cellAngles[ti];
+    const dimInfo = zz.dimensions.get(link.dimension);
+    return {
+      link,
+      source: sa,
+      target: ta,
+      dimColor: dimInfo ? dimInfo.color : '#666',
+      dimLabel: dimInfo ? dimInfo.label : link.dimension,
+      sourceName: sa.cell.name,
+      targetName: ta.cell.name,
+    };
+  });
+
+  // Custom ribbon generator
+  function ribbonPath(d) {
+    const r = innerRadius;
+    const s = d.source;
+    const t = d.target;
+
+    // Source arc endpoints
+    const sx1 = r * Math.sin(s.startAngle);
+    const sy1 = -r * Math.cos(s.startAngle);
+    const sx2 = r * Math.sin(s.endAngle);
+    const sy2 = -r * Math.cos(s.endAngle);
+
+    // Target arc endpoints
+    const tx1 = r * Math.sin(t.startAngle);
+    const ty1 = -r * Math.cos(t.startAngle);
+    const tx2 = r * Math.sin(t.endAngle);
+    const ty2 = -r * Math.cos(t.endAngle);
+
+    return `M${sx1},${sy1}` +
+           `A${r},${r} 0 0,1 ${sx2},${sy2}` +
+           `Q0,0 ${tx1},${ty1}` +
+           `A${r},${r} 0 0,1 ${tx2},${ty2}` +
+           `Q0,0 ${sx1},${sy1}Z`;
+  }
+
+  const chordSelection = gChords.selectAll('.chord-ribbon')
+    .data(chordData, d => `${d.link.source}-${d.link.target}-${d.link.dimension}`);
+
+  chordSelection.exit()
+    .transition().duration(400).style('opacity', 0).remove();
+
+  const chordEnter = chordSelection.enter()
+    .append('path')
+    .attr('class', 'chord-ribbon')
+    .style('opacity', 0);
+
+  const chordMerge = chordEnter.merge(chordSelection);
+
+  chordMerge
+    .transition().duration(600)
+    .attr('d', ribbonPath)
+    .style('fill', d => d.dimColor)
+    .style('opacity', d => {
+      if (highlightedChar) {
+        if (d.link.source === highlightedChar || d.link.target === highlightedChar) return 0.85;
+        return 0.03;
+      }
+      return 0.35;
+    });
+
+  // Chord events
+  chordMerge
+    .style('cursor', 'pointer')
+    .on('mouseenter', function(event, d) {
+      showTooltip(event, d);
+      d3.select(this).transition().duration(150).style('opacity', 0.9);
+    })
+    .on('mousemove', function(event) {
+      moveTooltip(event);
+    })
+    .on('mouseleave', function(event, d) {
+      hideTooltip();
+      d3.select(this).transition().duration(150)
+        .style('opacity', highlightedChar ? (
+          (d.link.source === highlightedChar || d.link.target === highlightedChar) ? 0.85 : 0.03
+        ) : 0.35);
+    });
+
+  // ── LABELS ──
+  const labelSelection = gLabels.selectAll('.char-label')
+    .data(cellAngles, d => d.cell.id);
+
+  labelSelection.exit()
+    .transition().duration(300).style('opacity', 0).remove();
+
+  const labelEnter = labelSelection.enter()
+    .append('text')
+    .attr('class', 'char-label')
+    .style('opacity', 0);
+
+  const labelMerge = labelEnter.merge(labelSelection);
+
+  labelMerge
+    .transition().duration(600)
+    .attr('transform', d => {
+      const a = d.midAngle;
+      const deg = (a * 180 / Math.PI);
+      const flip = deg > 90 && deg < 270;
+      const rot = flip ? deg - 180 : deg;
+      return `rotate(${rot}) translate(${flip ? -labelRadius : labelRadius}, 0)`;
+    })
+    .attr('text-anchor', d => {
+      const deg = (d.midAngle * 180 / Math.PI);
+      return (deg > 90 && deg < 270) ? 'end' : 'start';
+    })
+    .attr('dy', '0.35em')
+    .style('font-size', () => cells.length > 20 ? '9px' : cells.length > 12 ? '10px' : '11px')
+    .style('fill', d => {
+      if (highlightedChar) {
+        if (d.cell.id === highlightedChar) return '#fff';
+        const connected = getConnectedIds(highlightedChar, links);
+        return connected.has(d.cell.id) ? '#8a8d9b' : '#2a2d3a';
+      }
+      return '#8a8d9b';
+    })
+    .style('opacity', 1)
+    .text(d => d.cell.name);
+
+  // ── FACTION LABELS ──
+  const factionLabelData = factionBoundaries.map(fb => ({
+    ...fb,
+    label: ZZ_FACTION_LABELS[fb.faction] || fb.faction,
+    color: ZZ_FACTION_COLORS[fb.faction] || '#666',
+  }));
+
+  const factionLabelSel = gFactionLabels.selectAll('.faction-label')
+    .data(factionLabelData, d => d.faction);
+
+  factionLabelSel.exit().transition().duration(300).style('opacity', 0).remove();
+
+  const factionLabelEnter = factionLabelSel.enter()
+    .append('text')
+    .attr('class', 'faction-label')
+    .style('opacity', 0);
+
+  factionLabelEnter.merge(factionLabelSel)
+    .transition().duration(600)
+    .attr('transform', d => {
+      const a = d.midAngle;
+      const deg = (a * 180 / Math.PI);
+      const r = outerRadius + (cells.length > 12 ? 34 : 38);
+      const flip = deg > 90 && deg < 270;
+      const rot = flip ? deg - 180 : deg;
+      return `rotate(${rot}) translate(${flip ? -r : r}, 0)`;
+    })
+    .attr('text-anchor', d => {
+      const deg = (d.midAngle * 180 / Math.PI);
+      return (deg > 90 && deg < 270) ? 'end' : 'start';
+    })
+    .attr('dy', '0.35em')
+    .style('font-size', '8px')
+    .style('font-weight', '700')
+    .style('letter-spacing', '0.5px')
+    .style('text-transform', 'uppercase')
+    .style('fill', d => {
+      if (highlightedChar) return 'rgba(255,255,255,0.08)';
+      return d.color;
+    })
+    .style('opacity', d => highlightedChar ? 0.3 : 0.5)
+    .text(d => d.label);
+}
+
+// ═══════════════════════════════════════════════════════════
+// HIGHLIGHT RENDER (no full rebuild, just update opacities)
+// ═══════════════════════════════════════════════════════════
+function renderHighlight(cellAngles, links, innerRadius, outerRadius) {
+  const connected = highlightedChar ? getConnectedIds(highlightedChar, links) : null;
+
+  // Arcs
+  gArcs.selectAll('.char-arc')
+    .transition().duration(200)
+    .style('opacity', d => {
+      if (!highlightedChar) return 0.85;
+      if (d.cell.id === highlightedChar) return 1;
+      return connected.has(d.cell.id) ? 0.7 : 0.12;
+    })
+    .style('stroke', d => {
+      if (highlightedChar && d.cell.id === highlightedChar) return '#fff';
+      return 'rgba(0,0,0,0.3)';
+    })
+    .style('stroke-width', d => (highlightedChar && d.cell.id === highlightedChar) ? 2 : 0.5);
+
+  // Chords
+  gChords.selectAll('.chord-ribbon')
+    .transition().duration(200)
+    .style('opacity', d => {
+      if (!highlightedChar) return 0.35;
+      if (d.link.source === highlightedChar || d.link.target === highlightedChar) return 0.85;
+      return 0.03;
+    });
+
+  // Labels
+  gLabels.selectAll('.char-label')
+    .transition().duration(200)
+    .style('fill', d => {
+      if (!highlightedChar) return '#8a8d9b';
+      if (d.cell.id === highlightedChar) return '#fff';
+      return connected.has(d.cell.id) ? '#8a8d9b' : '#2a2d3a';
+    });
+
+  // Faction labels
+  gFactionLabels.selectAll('.faction-label')
+    .transition().duration(200)
+    .style('opacity', highlightedChar ? 0.15 : 0.5);
+}
+
+// ═══════════════════════════════════════════════════════════
+// HELPERS
+// ═══════════════════════════════════════════════════════════
+function getConnectedIds(charId, links) {
+  const set = new Set();
+  links.forEach(l => {
+    if (l.source === charId) set.add(l.target);
+    if (l.target === charId) set.add(l.source);
+  });
+  return set;
+}
+
+// ═══════════════════════════════════════════════════════════
+// INFO PANEL
+// ═══════════════════════════════════════════════════════════
+function showInfoPanel(cell, links) {
+  document.getElementById('info-name').textContent = cell.name;
+  document.getElementById('info-subtitle').textContent = cell.subtitle || '';
+  document.getElementById('info-faction').innerHTML =
+    `<span style="color:${cell.factionColor}">${ZZ_FACTION_LABELS[cell.faction] || cell.faction}</span>`;
+  document.getElementById('info-location').textContent = cell.locationName;
+
+  // Show connected links
+  const linksDiv = document.getElementById('info-links');
+  linksDiv.innerHTML = '';
+  const charLinks = links.filter(l => l.source === cell.id || l.target === cell.id);
+  if (charLinks.length > 0) {
+    charLinks.forEach(l => {
+      const otherId = l.source === cell.id ? l.target : l.source;
+      const otherCell = zz.cells.get(otherId);
+      const dimInfo = zz.dimensions.get(l.dimension);
+      if (otherCell && dimInfo) {
+        const div = document.createElement('div');
+        div.innerHTML = `<span style="color:${dimInfo.color}">${dimInfo.label}</span> &rarr; ${otherCell.name}`;
+        linksDiv.appendChild(div);
+      }
+    });
+  } else {
+    linksDiv.innerHTML = '<div style="color:#3a3d4a">No active connections</div>';
+  }
+
+  infoPanel.classList.add('visible');
+}
+
+function hideInfoPanel() {
+  infoPanel.classList.remove('visible');
+}
+
+// ═══════════════════════════════════════════════════════════
+// TOOLTIP
+// ═══════════════════════════════════════════════════════════
+function showTooltip(event, d) {
+  tooltip.querySelector('.tt-dim').innerHTML =
+    `<span style="color:${d.dimColor}">${d.dimLabel}</span>`;
+  tooltip.querySelector('.tt-pair').textContent =
+    `${d.sourceName} \u2194 ${d.targetName}`;
+  tooltip.classList.add('visible');
+  moveTooltip(event);
+}
+
+function moveTooltip(event) {
+  const x = event.clientX + 14;
+  const y = event.clientY - 10;
+  tooltip.style.left = x + 'px';
+  tooltip.style.top = y + 'px';
+}
+
+function hideTooltip() {
+  tooltip.classList.remove('visible');
+}
+
+// ═══════════════════════════════════════════════════════════
+// KEYBOARD
+// ═══════════════════════════════════════════════════════════
+document.addEventListener('keydown', (e) => {
+  const key = e.key;
+
+  // Escape: back to index
+  if (key === 'Escape') {
+    window.location.href = './index.html';
+    return;
+  }
+
+  // Space: play/pause
+  if (key === ' ') {
+    e.preventDefault();
+    togglePlay();
+    return;
+  }
+
+  // Left/Right: change time
+  if (key === 'ArrowLeft') {
+    e.preventDefault();
+    currentTime = Math.max(0, currentTime - 1);
+    slider.value = currentTime;
+    highlightedChar = null;
+    highlightIndex = -1;
+    updateTimeLabel();
+    render();
+    return;
+  }
+  if (key === 'ArrowRight') {
+    e.preventDefault();
+    currentTime = Math.min(14, currentTime + 1);
+    slider.value = currentTime;
+    highlightedChar = null;
+    highlightIndex = -1;
+    updateTimeLabel();
+    render();
+    return;
+  }
+
+  // 1-6: toggle dimensions
+  if (key >= '1' && key <= '6') {
+    const idx = parseInt(key) - 1;
+    if (idx < ZZ_DIMENSIONS.length) {
+      toggleDim(ZZ_DIMENSIONS[idx].id);
+    }
+    return;
+  }
+
+  // Tab: cycle highlight through characters
+  if (key === 'Tab') {
+    e.preventDefault();
+    const cells = zz.getActiveCells(currentTime);
+    if (cells.length === 0) return;
+
+    // Sort same as render
+    cells.sort((a, b) => {
+      if (a.faction < b.faction) return -1;
+      if (a.faction > b.faction) return 1;
+      return a.name.localeCompare(b.name);
+    });
+
+    if (e.shiftKey) {
+      highlightIndex = highlightIndex <= 0 ? cells.length - 1 : highlightIndex - 1;
+    } else {
+      highlightIndex = (highlightIndex + 1) % cells.length;
+    }
+    highlightedChar = cells[highlightIndex].id;
+
+    const links = zz.getActiveLinks(currentTime, activeDims);
+
+    // Build cellAngles for highlight render (same as in render)
+    const cellAngles = buildCellAngles(cells);
+    const innerRadius = computeInnerRadius();
+
+    renderHighlight(cellAngles, links, innerRadius, innerRadius + 18);
+    showInfoPanel(cells[highlightIndex], links);
+    return;
+  }
+});
+
+// Helper to build cellAngles outside of render (for Tab cycling)
+function buildCellAngles(cells) {
+  const factions = [];
+  let curFaction = null;
+  cells.forEach((c, i) => {
+    if (c.faction !== curFaction) {
+      factions.push({ faction: c.faction, startIndex: i, count: 0 });
+      curFaction = c.faction;
+    }
+    factions[factions.length - 1].count++;
+  });
+  const numFactions = factions.length;
+  const gapAngle = numFactions > 1 ? 0.04 : 0;
+  const totalGap = gapAngle * numFactions;
+  const availableAngle = 2 * Math.PI - totalGap;
+  const arcAngle = cells.length > 0 ? availableAngle / cells.length : 0;
+  const arcPadding = 0.005;
+
+  const cellAngles = [];
+  let angle = 0;
+  factions.forEach((fg) => {
+    for (let i = 0; i < fg.count; i++) {
+      const idx = fg.startIndex + i;
+      const startAngle = angle + arcPadding;
+      const endAngle = angle + arcAngle - arcPadding;
+      cellAngles.push({
+        cell: cells[idx],
+        startAngle, endAngle,
+        midAngle: (startAngle + endAngle) / 2,
+        index: idx,
+      });
+      angle += arcAngle;
+    }
+    angle += gapAngle;
+  });
+  return cellAngles;
+}
+
+function computeInnerRadius() {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const padding = 100;
+  const radius = Math.min(w, h) / 2 - padding;
+  return radius - 18;
+}
+
+// ═══════════════════════════════════════════════════════════
+// RESIZE
+// ═══════════════════════════════════════════════════════════
+window.addEventListener('resize', zzDebounce(() => {
+  initialized = false;
+  initSVG();
+  render();
+}, 200));
+
+// ═══════════════════════════════════════════════════════════
+// BOOT
+// ═══════════════════════════════════════════════════════════
+updateTimeLabel();
+initSVG();
+render();
+</script>
+</body>
+</html>

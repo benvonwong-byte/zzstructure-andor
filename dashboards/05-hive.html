@@ -1,0 +1,973 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ZZStructure — Hive Plot</title>
+<style>
+  /* ── Reset & Base ── */
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; }
+  body {
+    background: #0a0b14;
+    color: #c8cad0;
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ── Top Bar ── */
+  .top-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 20px;
+    background: rgba(255,255,255,0.03);
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+    flex-shrink: 0;
+    z-index: 10;
+  }
+  .top-bar-left {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .back-link {
+    color: #5a5e72;
+    text-decoration: none;
+    font-size: 13px;
+    transition: color 0.2s;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .back-link:hover { color: #c8cad0; }
+  .top-title {
+    font-size: 15px;
+    font-weight: 600;
+    color: #e0e2ea;
+    letter-spacing: 0.5px;
+  }
+  .top-subtitle {
+    font-size: 11px;
+    color: #5a5e72;
+    margin-left: 8px;
+    font-weight: 400;
+  }
+
+  /* ── Dimension Toggles (top-right) ── */
+  .dim-toggles {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .dim-pill {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: 12px;
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: all 0.2s;
+    user-select: none;
+    background: rgba(255,255,255,0.04);
+    color: #888;
+  }
+  .dim-pill.active {
+    border-color: var(--dim-color);
+    color: var(--dim-color);
+    background: rgba(255,255,255,0.06);
+  }
+  .dim-pill .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--dim-color);
+    opacity: 0.3;
+    transition: opacity 0.2s;
+  }
+  .dim-pill.active .dot { opacity: 1; }
+  .dim-pill .key-hint {
+    font-size: 9px;
+    color: #444;
+    margin-left: 2px;
+  }
+
+  /* ── SVG Container ── */
+  .hive-container {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+  }
+  .hive-container svg {
+    width: 100%;
+    height: 100%;
+  }
+
+  /* ── Tooltip ── */
+  .tooltip {
+    position: absolute;
+    pointer-events: none;
+    background: rgba(16, 17, 30, 0.95);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-size: 12px;
+    color: #c8cad0;
+    z-index: 100;
+    opacity: 0;
+    transition: opacity 0.15s;
+    max-width: 260px;
+    backdrop-filter: blur(8px);
+    box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+  }
+  .tooltip.visible { opacity: 1; }
+  .tooltip .tt-name {
+    font-weight: 600;
+    font-size: 13px;
+    color: #e0e2ea;
+    margin-bottom: 2px;
+  }
+  .tooltip .tt-sub {
+    font-size: 10px;
+    color: #666;
+    margin-bottom: 6px;
+    font-style: italic;
+  }
+  .tooltip .tt-row {
+    font-size: 11px;
+    color: #888;
+    margin-top: 2px;
+  }
+  .tooltip .tt-row span {
+    color: #aaa;
+  }
+
+  /* ── Bottom Controls ── */
+  .bottom-bar {
+    padding: 12px 20px 14px;
+    background: rgba(255,255,255,0.03);
+    border-top: 1px solid rgba(255,255,255,0.06);
+    flex-shrink: 0;
+    z-index: 10;
+  }
+  .time-label-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+  }
+  .time-label {
+    font-size: 13px;
+    font-weight: 600;
+    color: #e0e2ea;
+  }
+  .time-year {
+    font-size: 11px;
+    color: #5a5e72;
+    margin-left: 8px;
+    font-weight: 400;
+  }
+  .time-desc {
+    font-size: 11px;
+    color: #555;
+    max-width: 500px;
+    text-align: right;
+    line-height: 1.3;
+  }
+  .slider-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .play-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.1);
+    color: #c8cad0;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    transition: all 0.2s;
+    flex-shrink: 0;
+  }
+  .play-btn:hover { background: rgba(255,255,255,0.1); color: #fff; }
+  .slider-track {
+    flex: 1;
+    height: 4px;
+    background: rgba(255,255,255,0.08);
+    border-radius: 2px;
+    position: relative;
+    cursor: pointer;
+  }
+  .slider-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #4ecdc4, #48dbfb);
+    border-radius: 2px;
+    transition: width 0.2s;
+  }
+  .slider-thumb {
+    position: absolute;
+    top: 50%;
+    width: 14px;
+    height: 14px;
+    background: #e0e2ea;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    box-shadow: 0 0 6px rgba(78,205,196,0.5);
+    transition: left 0.2s;
+    cursor: grab;
+  }
+  .slider-thumb:active { cursor: grabbing; }
+  .slider-ticks {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 6px;
+    padding: 0 1px;
+  }
+  .slider-tick {
+    font-size: 8px;
+    color: #333;
+    cursor: pointer;
+    padding: 2px;
+    transition: color 0.2s;
+    text-align: center;
+    min-width: 14px;
+  }
+  .slider-tick:hover { color: #888; }
+  .slider-tick.active { color: #4ecdc4; }
+
+  /* ── Info badge ── */
+  .info-badge {
+    position: absolute;
+    bottom: 8px;
+    left: 20px;
+    font-size: 10px;
+    color: #333;
+    z-index: 5;
+  }
+  .info-badge kbd {
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 3px;
+    padding: 1px 4px;
+    font-family: inherit;
+    font-size: 9px;
+    color: #555;
+  }
+
+  /* ── Axis Label ── */
+  .axis-label {
+    font-size: 11px;
+    fill: #5a5e72;
+    font-weight: 600;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    pointer-events: none;
+  }
+
+  /* ── Legend ── */
+  .legend-group {
+    position: absolute;
+    bottom: 110px;
+    right: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    z-index: 5;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 9px;
+    color: #444;
+  }
+  .legend-swatch {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+</style>
+</head>
+<body>
+
+<!-- ── Top Bar ── -->
+<div class="top-bar">
+  <div class="top-bar-left">
+    <a href="../index.html" class="back-link">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+      Index
+    </a>
+    <span class="top-title">Hive Plot<span class="top-subtitle">Radial multi-axis structural view</span></span>
+  </div>
+  <div class="dim-toggles" id="dimToggles"></div>
+</div>
+
+<!-- ── Main SVG Area ── -->
+<div class="hive-container" id="hiveContainer">
+  <svg id="hiveSvg"></svg>
+  <div class="tooltip" id="tooltip"></div>
+</div>
+
+<!-- ── Bottom Bar ── -->
+<div class="bottom-bar">
+  <div class="time-label-row">
+    <div>
+      <span class="time-label" id="timeLabel"></span>
+      <span class="time-year" id="timeYear"></span>
+    </div>
+    <div class="time-desc" id="timeDesc"></div>
+  </div>
+  <div class="slider-row">
+    <button class="play-btn" id="playBtn" title="Play / Pause (Space)">
+      <svg id="playIcon" width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="5,3 19,12 5,21"/></svg>
+      <svg id="pauseIcon" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" style="display:none"><rect x="5" y="3" width="4" height="18"/><rect x="15" y="3" width="4" height="18"/></svg>
+    </button>
+    <div class="slider-track" id="sliderTrack">
+      <div class="slider-fill" id="sliderFill"></div>
+      <div class="slider-thumb" id="sliderThumb"></div>
+    </div>
+  </div>
+  <div class="slider-ticks" id="sliderTicks"></div>
+</div>
+
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<script src="../shared/data.js"></script>
+<script src="../shared/zzengine.js"></script>
+<script>
+(function() {
+  'use strict';
+
+  // ── Initialize ZZ ──
+  const zz = createZZ();
+
+  // ── State ──
+  let currentTime = 5;
+  const activeDims = new Set(ZZ_DIMENSIONS.map(d => d.id));
+  let playing = false;
+  let playTimer = null;
+  let hoveredNodeId = null;
+  let focusedNodeIndex = -1;
+  let focusedNodes = [];
+
+  // ── Axis Definitions ──
+  const LIGHT_FACTIONS = new Set([
+    'jedi', 'republic', 'rebel-alliance', 'rebel-network', 'resistance', 'new-republic'
+  ]);
+  const DARK_FACTIONS = new Set([
+    'sith', 'empire', 'empire-isb', 'first-order', 'separatist', 'bounty-hunter'
+  ]);
+
+  const AXES = [
+    { id: 'light',   label: 'Light Side',  angle: -Math.PI / 2 },
+    { id: 'dark',    label: 'Dark Side',    angle: -Math.PI / 2 + (2 * Math.PI / 3) },
+    { id: 'neutral', label: 'Neutral',      angle: -Math.PI / 2 + (4 * Math.PI / 3) },
+  ];
+
+  function getAxisForFaction(faction) {
+    if (LIGHT_FACTIONS.has(faction)) return 'light';
+    if (DARK_FACTIONS.has(faction)) return 'dark';
+    return 'neutral';
+  }
+
+  // ── Dimension Colors Map ──
+  const dimColorMap = {};
+  ZZ_DIMENSIONS.forEach(d => { dimColorMap[d.id] = d.color; });
+
+  // ── Build Dimension Toggles ──
+  const dimTogglesEl = document.getElementById('dimToggles');
+  ZZ_DIMENSIONS.forEach((dim, i) => {
+    const pill = document.createElement('div');
+    pill.className = 'dim-pill active';
+    pill.style.setProperty('--dim-color', dim.color);
+    pill.dataset.dim = dim.id;
+    pill.innerHTML = `<span class="dot"></span>${dim.label}<span class="key-hint">${i + 1}</span>`;
+    pill.addEventListener('click', () => toggleDim(dim.id));
+    dimTogglesEl.appendChild(pill);
+  });
+
+  function toggleDim(dimId) {
+    if (activeDims.has(dimId)) activeDims.delete(dimId);
+    else activeDims.add(dimId);
+    updateDimPills();
+    render();
+  }
+
+  function updateDimPills() {
+    document.querySelectorAll('.dim-pill').forEach(p => {
+      p.classList.toggle('active', activeDims.has(p.dataset.dim));
+    });
+  }
+
+  // ── Timeline Ticks ──
+  const sliderTicks = document.getElementById('sliderTicks');
+  ZZ_TIMELINE.forEach(t => {
+    const tick = document.createElement('div');
+    tick.className = 'slider-tick';
+    tick.textContent = t.time;
+    tick.addEventListener('click', () => { setTime(t.time); });
+    sliderTicks.appendChild(tick);
+  });
+
+  // ── Slider Interaction ──
+  const sliderTrack = document.getElementById('sliderTrack');
+  const sliderFill = document.getElementById('sliderFill');
+  const sliderThumb = document.getElementById('sliderThumb');
+
+  function updateSlider() {
+    const pct = (currentTime / 14) * 100;
+    sliderFill.style.width = pct + '%';
+    sliderThumb.style.left = pct + '%';
+    document.querySelectorAll('.slider-tick').forEach((t, i) => {
+      t.classList.toggle('active', i === currentTime);
+    });
+    const tl = ZZ_TIMELINE[currentTime];
+    document.getElementById('timeLabel').textContent = tl.label;
+    document.getElementById('timeYear').textContent = tl.year;
+    document.getElementById('timeDesc').textContent = tl.desc;
+  }
+
+  function sliderClick(e) {
+    const rect = sliderTrack.getBoundingClientRect();
+    const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    setTime(Math.round(pct * 14));
+  }
+  sliderTrack.addEventListener('click', sliderClick);
+
+  let dragging = false;
+  sliderThumb.addEventListener('mousedown', (e) => {
+    e.preventDefault();
+    dragging = true;
+  });
+  window.addEventListener('mousemove', (e) => {
+    if (!dragging) return;
+    const rect = sliderTrack.getBoundingClientRect();
+    const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    setTime(Math.round(pct * 14));
+  });
+  window.addEventListener('mouseup', () => { dragging = false; });
+
+  // ── Play / Pause ──
+  const playBtn = document.getElementById('playBtn');
+  const playIcon = document.getElementById('playIcon');
+  const pauseIcon = document.getElementById('pauseIcon');
+
+  playBtn.addEventListener('click', togglePlay);
+
+  function togglePlay() {
+    playing = !playing;
+    playIcon.style.display = playing ? 'none' : 'block';
+    pauseIcon.style.display = playing ? 'block' : 'none';
+    if (playing) {
+      playTimer = setInterval(() => {
+        const next = currentTime < 14 ? currentTime + 1 : 0;
+        setTime(next);
+      }, 2000);
+    } else {
+      clearInterval(playTimer);
+      playTimer = null;
+    }
+  }
+
+  function setTime(t) {
+    if (t === currentTime) return;
+    currentTime = t;
+    hoveredNodeId = null;
+    focusedNodeIndex = -1;
+    updateSlider();
+    render();
+  }
+
+  // ── SVG Setup ──
+  const container = document.getElementById('hiveContainer');
+  const svg = d3.select('#hiveSvg');
+
+  // Defs for glow
+  const defs = svg.append('defs');
+
+  // Center glow filter
+  const glowFilter = defs.append('filter')
+    .attr('id', 'centerGlow')
+    .attr('x', '-50%').attr('y', '-50%')
+    .attr('width', '200%').attr('height', '200%');
+  glowFilter.append('feGaussianBlur')
+    .attr('in', 'SourceGraphic')
+    .attr('stdDeviation', '6')
+    .attr('result', 'blur');
+  glowFilter.append('feMerge')
+    .selectAll('feMergeNode')
+    .data(['blur', 'SourceGraphic'])
+    .enter().append('feMergeNode')
+    .attr('in', d => d);
+
+  // Node glow filter
+  const nodeGlow = defs.append('filter')
+    .attr('id', 'nodeGlow')
+    .attr('x', '-100%').attr('y', '-100%')
+    .attr('width', '300%').attr('height', '300%');
+  nodeGlow.append('feGaussianBlur')
+    .attr('in', 'SourceGraphic')
+    .attr('stdDeviation', '3')
+    .attr('result', 'blur');
+  nodeGlow.append('feMerge')
+    .selectAll('feMergeNode')
+    .data(['blur', 'SourceGraphic'])
+    .enter().append('feMergeNode')
+    .attr('in', d => d);
+
+  const mainG = svg.append('g').attr('class', 'main-group');
+  const edgeG = mainG.append('g').attr('class', 'edges');
+  const axisG = mainG.append('g').attr('class', 'axes');
+  const nodeG = mainG.append('g').attr('class', 'nodes');
+  const labelG = mainG.append('g').attr('class', 'axis-labels');
+
+  // ── Tooltip ──
+  const tooltip = document.getElementById('tooltip');
+
+  function showTooltip(x, y, cell, connCount) {
+    const factionLabel = ZZ_FACTION_LABELS[cell.faction] || cell.faction;
+    tooltip.innerHTML = `
+      <div class="tt-name">${cell.name}</div>
+      <div class="tt-sub">${cell.subtitle}</div>
+      <div class="tt-row">Faction: <span style="color:${cell.factionColor}">${factionLabel}</span></div>
+      <div class="tt-row">Location: <span>${cell.locationName}</span></div>
+      <div class="tt-row">Connections: <span>${connCount}</span></div>
+    `;
+    const cRect = container.getBoundingClientRect();
+    let tx = x - cRect.left + 16;
+    let ty = y - cRect.top - 10;
+    if (tx + 240 > cRect.width) tx = x - cRect.left - 250;
+    if (ty + 120 > cRect.height) ty = ty - 80;
+    if (ty < 0) ty = 10;
+    tooltip.style.left = tx + 'px';
+    tooltip.style.top = ty + 'px';
+    tooltip.classList.add('visible');
+  }
+
+  function hideTooltip() {
+    tooltip.classList.remove('visible');
+  }
+
+  // ── Compute Layout Data ──
+  function computeHiveData(time) {
+    const cells = zz.getActiveCells(time);
+    const links = zz.getActiveLinks(time, activeDims.size > 0 ? activeDims : null);
+
+    // Count connections per cell
+    const connCount = {};
+    cells.forEach(c => { connCount[c.id] = 0; });
+    links.forEach(l => {
+      if (connCount[l.source] !== undefined) connCount[l.source]++;
+      if (connCount[l.target] !== undefined) connCount[l.target]++;
+    });
+
+    // Assign axis and radial position
+    const axisGroups = { light: [], dark: [], neutral: [] };
+    cells.forEach(c => {
+      const axisId = getAxisForFaction(c.faction);
+      axisGroups[axisId].push({
+        ...c,
+        axisId,
+        connections: connCount[c.id] || 0,
+      });
+    });
+
+    // Sort each group: more connections = closer to center (lower radius)
+    // Then assign radial position
+    const nodeMap = {};
+    const allNodes = [];
+
+    AXES.forEach(axis => {
+      const group = axisGroups[axis.id];
+      // Sort descending by connections (most connected first = closest to center)
+      group.sort((a, b) => b.connections - a.connections);
+      group.forEach((node, i) => {
+        node.axisIndex = i;
+        node.axisTotal = group.length;
+        nodeMap[node.id] = node;
+        allNodes.push(node);
+      });
+    });
+
+    // Filter links to only include those where both endpoints are active
+    const activeLinks = links.filter(l => nodeMap[l.source] && nodeMap[l.target]);
+
+    return { nodes: allNodes, links: activeLinks, nodeMap, axisGroups };
+  }
+
+  // ── Render ──
+  function render() {
+    const rect = container.getBoundingClientRect();
+    const W = rect.width;
+    const H = rect.height;
+    const cx = W / 2;
+    const cy = H / 2;
+
+    svg.attr('viewBox', `0 0 ${W} ${H}`);
+    mainG.attr('transform', `translate(${cx}, ${cy})`);
+
+    const maxRadius = Math.min(W, H) * 0.38;
+    const innerRadius = 30;
+
+    const data = computeHiveData(currentTime);
+    focusedNodes = data.nodes;
+
+    // Radial scale: nodes positioned from innerRadius to maxRadius
+    // Most connected (index 0) at innerRadius, least connected at maxRadius
+    function getRadius(node) {
+      if (node.axisTotal <= 1) return innerRadius + (maxRadius - innerRadius) * 0.5;
+      return innerRadius + ((node.axisIndex) / (node.axisTotal - 1)) * (maxRadius - innerRadius);
+    }
+
+    function getAngle(axisId) {
+      const axis = AXES.find(a => a.id === axisId);
+      return axis ? axis.angle : 0;
+    }
+
+    function getXY(node) {
+      const r = getRadius(node);
+      const a = getAngle(node.axisId);
+      return [r * Math.cos(a), r * Math.sin(a)];
+    }
+
+    // ── Draw Axes ──
+    const axisData = AXES.map(a => ({
+      ...a,
+      x1: innerRadius * Math.cos(a.angle) * 0.5,
+      y1: innerRadius * Math.sin(a.angle) * 0.5,
+      x2: (maxRadius + 20) * Math.cos(a.angle),
+      y2: (maxRadius + 20) * Math.sin(a.angle),
+      lx: (maxRadius + 40) * Math.cos(a.angle),
+      ly: (maxRadius + 40) * Math.sin(a.angle),
+    }));
+
+    const axes = axisG.selectAll('line.axis-line').data(axisData, d => d.id);
+    axes.enter()
+      .append('line')
+      .attr('class', 'axis-line')
+      .attr('stroke', 'rgba(255,255,255,0.08)')
+      .attr('stroke-width', 1)
+      .merge(axes)
+      .transition().duration(500)
+      .attr('x1', d => d.x1)
+      .attr('y1', d => d.y1)
+      .attr('x2', d => d.x2)
+      .attr('y2', d => d.y2);
+    axes.exit().remove();
+
+    // Axis labels
+    const labels = labelG.selectAll('text.axis-label').data(axisData, d => d.id);
+    labels.enter()
+      .append('text')
+      .attr('class', 'axis-label')
+      .attr('text-anchor', 'middle')
+      .attr('dominant-baseline', 'middle')
+      .merge(labels)
+      .transition().duration(500)
+      .attr('x', d => d.lx)
+      .attr('y', d => d.ly)
+      .text(d => d.label);
+    labels.exit().remove();
+
+    // ── Center Point ──
+    let centerDot = mainG.select('.center-dot');
+    if (centerDot.empty()) {
+      centerDot = mainG.append('circle')
+        .attr('class', 'center-dot')
+        .attr('cx', 0).attr('cy', 0)
+        .attr('r', 4)
+        .attr('fill', 'rgba(255,255,255,0.15)')
+        .attr('filter', 'url(#centerGlow)');
+    }
+
+    // ── Draw Edges ──
+    // Curved bezier connecting nodes on different axes
+    function edgePath(link) {
+      const sNode = data.nodeMap[link.source];
+      const tNode = data.nodeMap[link.target];
+      if (!sNode || !tNode) return '';
+
+      const [sx, sy] = getXY(sNode);
+      const [tx, ty] = getXY(tNode);
+
+      if (sNode.axisId === tNode.axisId) {
+        // Same axis: use a small arc
+        const r = getRadius(sNode);
+        const r2 = getRadius(tNode);
+        const a = getAngle(sNode.axisId);
+        const offset = Math.min(maxRadius * 0.15, Math.abs(r - r2) * 0.6 + 20);
+        const perpAngle = a + Math.PI / 2;
+        const mx = ((sx + tx) / 2) + offset * Math.cos(perpAngle);
+        const my = ((sy + ty) / 2) + offset * Math.sin(perpAngle);
+        return `M${sx},${sy} Q${mx},${my} ${tx},${ty}`;
+      }
+
+      // Different axes: quadratic bezier through a control point
+      // Control point pulled toward center for a nice curve
+      const dr = 0.3;
+      const cpx = (sx + tx) * dr;
+      const cpy = (sy + ty) * dr;
+      return `M${sx},${sy} Q${cpx},${cpy} ${tx},${ty}`;
+    }
+
+    const edges = edgeG.selectAll('path.hive-edge')
+      .data(data.links, d => `${d.source}-${d.target}-${d.dimension}`);
+
+    edges.enter()
+      .append('path')
+      .attr('class', 'hive-edge')
+      .attr('fill', 'none')
+      .attr('stroke-width', 1.2)
+      .attr('opacity', 0)
+      .merge(edges)
+      .attr('stroke', d => dimColorMap[d.dimension] || '#555')
+      .attr('data-source', d => d.source)
+      .attr('data-target', d => d.target)
+      .attr('data-dim', d => d.dimension)
+      .transition().duration(600)
+      .attr('d', d => edgePath(d))
+      .attr('opacity', d => {
+        if (hoveredNodeId) {
+          return (d.source === hoveredNodeId || d.target === hoveredNodeId) ? 0.85 : 0.04;
+        }
+        return 0.3;
+      });
+
+    edges.exit()
+      .transition().duration(300)
+      .attr('opacity', 0)
+      .remove();
+
+    // ── Draw Nodes ──
+    const nodes = nodeG.selectAll('g.hive-node')
+      .data(data.nodes, d => d.id);
+
+    const nodesEnter = nodes.enter()
+      .append('g')
+      .attr('class', 'hive-node')
+      .attr('opacity', 0)
+      .style('cursor', 'pointer');
+
+    // Glow circle (behind)
+    nodesEnter.append('circle')
+      .attr('class', 'node-glow')
+      .attr('r', 8)
+      .attr('fill', d => d.factionColor)
+      .attr('opacity', 0)
+      .attr('filter', 'url(#nodeGlow)');
+
+    // Main circle
+    nodesEnter.append('circle')
+      .attr('class', 'node-circle')
+      .attr('r', 5)
+      .attr('stroke', 'rgba(255,255,255,0.2)')
+      .attr('stroke-width', 1);
+
+    // Node label (small)
+    nodesEnter.append('text')
+      .attr('class', 'node-label')
+      .attr('dy', -10)
+      .attr('text-anchor', 'middle')
+      .attr('fill', 'rgba(255,255,255,0.5)')
+      .attr('font-size', '9px')
+      .attr('pointer-events', 'none')
+      .attr('opacity', 0);
+
+    const allNodes = nodesEnter.merge(nodes);
+
+    allNodes.each(function(d) {
+      const g = d3.select(this);
+      const [x, y] = getXY(d);
+      const isHovered = hoveredNodeId === d.id;
+      const isConnected = hoveredNodeId && (
+        data.links.some(l =>
+          (l.source === hoveredNodeId && l.target === d.id) ||
+          (l.target === hoveredNodeId && l.source === d.id)
+        ) || d.id === hoveredNodeId
+      );
+      const dimmed = hoveredNodeId && !isConnected;
+      const isFocused = focusedNodeIndex >= 0 && focusedNodes[focusedNodeIndex] && focusedNodes[focusedNodeIndex].id === d.id;
+
+      g.transition().duration(500)
+        .attr('transform', `translate(${x}, ${y})`)
+        .attr('opacity', dimmed ? 0.15 : 1);
+
+      g.select('.node-circle')
+        .transition().duration(300)
+        .attr('r', isHovered || isFocused ? 8 : (d.connections > 4 ? 6 : (d.connections > 1 ? 5 : 4)))
+        .attr('fill', d.factionColor)
+        .attr('stroke', isHovered || isFocused ? '#fff' : 'rgba(255,255,255,0.2)')
+        .attr('stroke-width', isHovered || isFocused ? 2 : 1);
+
+      g.select('.node-glow')
+        .transition().duration(300)
+        .attr('opacity', isHovered || isFocused ? 0.4 : 0);
+
+      g.select('.node-label')
+        .text(d.name.split(' ').pop())
+        .transition().duration(300)
+        .attr('opacity', isHovered || isFocused || (hoveredNodeId && isConnected) ? 0.9 : 0);
+    });
+
+    // Mouse events
+    allNodes
+      .on('mouseenter', function(event, d) {
+        hoveredNodeId = d.id;
+        const conn = data.links.filter(l => l.source === d.id || l.target === d.id).length;
+        showTooltip(event.clientX, event.clientY, d, conn);
+        renderHighlight(data);
+      })
+      .on('mousemove', function(event, d) {
+        const conn = data.links.filter(l => l.source === d.id || l.target === d.id).length;
+        showTooltip(event.clientX, event.clientY, d, conn);
+      })
+      .on('mouseleave', function() {
+        hoveredNodeId = null;
+        hideTooltip();
+        renderHighlight(data);
+      });
+
+    nodes.exit()
+      .transition().duration(300)
+      .attr('opacity', 0)
+      .remove();
+  }
+
+  // ── Highlight pass (no full re-render) ──
+  function renderHighlight(data) {
+    // Update edge opacity
+    edgeG.selectAll('path.hive-edge')
+      .transition().duration(200)
+      .attr('opacity', d => {
+        if (hoveredNodeId) {
+          return (d.source === hoveredNodeId || d.target === hoveredNodeId) ? 0.85 : 0.04;
+        }
+        return 0.3;
+      })
+      .attr('stroke-width', d => {
+        if (hoveredNodeId && (d.source === hoveredNodeId || d.target === hoveredNodeId)) return 2;
+        return 1.2;
+      });
+
+    // Update node appearance
+    nodeG.selectAll('g.hive-node').each(function(d) {
+      const g = d3.select(this);
+      const isHovered = hoveredNodeId === d.id;
+      const isConnected = hoveredNodeId && (
+        data.links.some(l =>
+          (l.source === hoveredNodeId && l.target === d.id) ||
+          (l.target === hoveredNodeId && l.source === d.id)
+        ) || d.id === hoveredNodeId
+      );
+      const dimmed = hoveredNodeId && !isConnected;
+      const isFocused = focusedNodeIndex >= 0 && focusedNodes[focusedNodeIndex] && focusedNodes[focusedNodeIndex].id === d.id;
+
+      g.transition().duration(200)
+        .attr('opacity', dimmed ? 0.15 : 1);
+
+      g.select('.node-circle')
+        .transition().duration(200)
+        .attr('r', isHovered || isFocused ? 8 : (d.connections > 4 ? 6 : (d.connections > 1 ? 5 : 4)))
+        .attr('stroke', isHovered || isFocused ? '#fff' : 'rgba(255,255,255,0.2)')
+        .attr('stroke-width', isHovered || isFocused ? 2 : 1);
+
+      g.select('.node-glow')
+        .transition().duration(200)
+        .attr('opacity', isHovered || isFocused ? 0.4 : 0);
+
+      g.select('.node-label')
+        .text(d.name.split(' ').pop())
+        .transition().duration(200)
+        .attr('opacity', isHovered || isFocused || (hoveredNodeId && isConnected) ? 0.9 : 0);
+    });
+  }
+
+  // ── Keyboard ──
+  document.addEventListener('keydown', (e) => {
+    // Escape -> back to index
+    if (e.key === 'Escape') {
+      window.location.href = '../index.html';
+      return;
+    }
+
+    // Space -> play/pause
+    if (e.key === ' ' && e.target === document.body) {
+      e.preventDefault();
+      togglePlay();
+      return;
+    }
+
+    // Left/Right -> change time
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      if (currentTime > 0) setTime(currentTime - 1);
+      return;
+    }
+    if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      if (currentTime < 14) setTime(currentTime + 1);
+      return;
+    }
+
+    // 1-6 -> toggle dimensions
+    const num = parseInt(e.key);
+    if (num >= 1 && num <= 6) {
+      e.preventDefault();
+      const dimId = ZZ_DIMENSIONS[num - 1].id;
+      toggleDim(dimId);
+      return;
+    }
+
+    // Tab -> cycle through nodes
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      if (focusedNodes.length === 0) return;
+      focusedNodeIndex = (focusedNodeIndex + 1) % focusedNodes.length;
+      hoveredNodeId = focusedNodes[focusedNodeIndex].id;
+      const data = computeHiveData(currentTime);
+      renderHighlight(data);
+
+      // Show tooltip at node position
+      const node = focusedNodes[focusedNodeIndex];
+      const conn = data.links.filter(l => l.source === node.id || l.target === node.id).length;
+      const rect = container.getBoundingClientRect();
+      const W = rect.width;
+      const H = rect.height;
+      const cx = W / 2;
+      const cy = H / 2;
+      const maxRadius = Math.min(W, H) * 0.38;
+      const innerRadius = 30;
+      function getR(n) {
+        if (n.axisTotal <= 1) return innerRadius + (maxRadius - innerRadius) * 0.5;
+        return innerRadius + ((n.axisIndex) / (n.axisTotal - 1)) * (maxRadius - innerRadius);
+      }
+      const a = AXES.find(ax => ax.id === node.axisId).angle;
+      const r = getR(node);
+      const sx = cx + r * Math.cos(a) + rect.left;
+      const sy = cy + r * Math.sin(a) + rect.top;
+      showTooltip(sx, sy, node, conn);
+      return;
+    }
+  });
+
+  // ── Resize ──
+  window.addEventListener('resize', zzDebounce(() => { render(); }, 150));
+
+  // ── Initial ──
+  updateSlider();
+  render();
+
+})();
+</script>
+</body>
+</html>

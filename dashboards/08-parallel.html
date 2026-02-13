@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ZZStructure — Parallel Coordinates</title>
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  background: #0a0b14;
+  color: #c8cad0;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow: hidden;
+  height: 100vh;
+  width: 100vw;
+  display: flex;
+  flex-direction: column;
+  user-select: none;
+}
+
+/* ── Header ── */
+#header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 24px;
+  background: linear-gradient(180deg, #12131e 0%, #0d0e18 100%);
+  border-bottom: 1px solid #1e2030;
+  flex-shrink: 0;
+  z-index: 10;
+}
+
+#header a.back {
+  color: #5a5e7a;
+  text-decoration: none;
+  font-size: 13px;
+  letter-spacing: 0.5px;
+  transition: color 0.2s;
+}
+#header a.back:hover { color: #9ba0c2; }
+
+#header .title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #e4e6f0;
+  letter-spacing: 0.3px;
+}
+
+#header .era-label {
+  margin-left: auto;
+  font-size: 13px;
+  color: #6e7294;
+  font-weight: 500;
+}
+
+#header .time-year {
+  font-size: 12px;
+  color: #4e5270;
+  margin-left: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── SVG Container ── */
+#chart-container {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  min-height: 0;
+}
+
+#chart-container svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* ── Tooltip ── */
+#tooltip {
+  position: fixed;
+  pointer-events: none;
+  background: #1a1c2e;
+  border: 1px solid #2a2d48;
+  border-radius: 6px;
+  padding: 8px 12px;
+  font-size: 12px;
+  color: #c8cad0;
+  z-index: 100;
+  opacity: 0;
+  transition: opacity 0.15s;
+  max-width: 280px;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+}
+#tooltip.visible { opacity: 1; }
+#tooltip .tt-name {
+  font-weight: 600;
+  font-size: 13px;
+  margin-bottom: 2px;
+}
+#tooltip .tt-subtitle {
+  color: #7a7e9a;
+  font-size: 11px;
+  margin-bottom: 4px;
+}
+#tooltip .tt-detail {
+  font-size: 11px;
+  color: #8a8eb0;
+}
+#tooltip .tt-faction {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 4px;
+  vertical-align: middle;
+}
+
+/* ── Bottom Controls ── */
+#controls {
+  flex-shrink: 0;
+  background: #0e0f1a;
+  border-top: 1px solid #1e2030;
+  padding: 12px 24px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+#timeline-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+#play-btn {
+  background: none;
+  border: 1px solid #2a2d48;
+  color: #9ba0c2;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s;
+  font-size: 14px;
+  flex-shrink: 0;
+}
+#play-btn:hover { border-color: #4a4e70; color: #e4e6f0; background: #1a1c2e; }
+#play-btn.playing { border-color: #ff6b6b; color: #ff6b6b; }
+
+#timeline-slider {
+  flex: 1;
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  background: #1e2030;
+  border-radius: 2px;
+  outline: none;
+  cursor: pointer;
+}
+#timeline-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #48dbfb;
+  border: 2px solid #0a0b14;
+  cursor: pointer;
+  box-shadow: 0 0 6px rgba(72, 219, 251, 0.4);
+}
+#timeline-slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #48dbfb;
+  border: 2px solid #0a0b14;
+  cursor: pointer;
+}
+
+#time-display {
+  font-size: 11px;
+  color: #5a5e7a;
+  min-width: 30px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Info Panel ── */
+#info-panel {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 24px;
+  font-size: 12px;
+}
+
+#info-panel .info-selected {
+  color: #9ba0c2;
+}
+#info-panel .info-selected .sel-name {
+  font-weight: 600;
+  color: #e4e6f0;
+}
+#info-panel .info-hint {
+  margin-left: auto;
+  color: #3e4260;
+  font-size: 11px;
+}
+#info-panel .info-hint kbd {
+  display: inline-block;
+  background: #1a1c2e;
+  border: 1px solid #2a2d48;
+  border-radius: 3px;
+  padding: 0 4px;
+  font-family: inherit;
+  font-size: 10px;
+  color: #5a5e7a;
+  margin: 0 2px;
+}
+
+/* ── Character count badge ── */
+#char-count {
+  font-size: 11px;
+  color: #4e5270;
+  background: #14152200;
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+
+/* ── Axis label styling (SVG text) ── */
+.axis-label {
+  font-family: 'Inter', -apple-system, sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  text-anchor: middle;
+  cursor: default;
+}
+.axis-desc {
+  font-family: 'Inter', -apple-system, sans-serif;
+  font-size: 10px;
+  fill: #4e5270;
+  text-anchor: middle;
+}
+
+/* ── Polyline styling ── */
+.char-line {
+  fill: none;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  cursor: pointer;
+  transition: stroke-opacity 0.2s, stroke-width 0.2s;
+}
+.char-line.dimmed {
+  stroke-opacity: 0.08 !important;
+  stroke-width: 1 !important;
+}
+.char-line.highlighted {
+  stroke-opacity: 0.9 !important;
+  stroke-width: 3.5 !important;
+  filter: drop-shadow(0 0 4px currentColor);
+}
+
+/* ── Node dots ── */
+.char-node {
+  cursor: pointer;
+  transition: r 0.2s, opacity 0.2s;
+}
+.char-node.dimmed { opacity: 0.1; }
+.char-node.highlighted { opacity: 1; }
+
+/* ── No-connection zone label ── */
+.no-conn-label {
+  font-family: 'Inter', -apple-system, sans-serif;
+  font-size: 9px;
+  fill: #2a2d48;
+  text-anchor: middle;
+  font-style: italic;
+}
+</style>
+</head>
+<body>
+
+<div id="header">
+  <a class="back" href="index.html">&#8592; Dashboards</a>
+  <span class="title">Parallel Coordinates</span>
+  <span class="era-label" id="era-label">The Phantom Menace</span>
+  <span class="time-year" id="time-year">32 BBY</span>
+</div>
+
+<div id="chart-container">
+  <svg id="chart"></svg>
+</div>
+
+<div id="tooltip">
+  <div class="tt-name" id="tt-name"></div>
+  <div class="tt-subtitle" id="tt-subtitle"></div>
+  <div class="tt-detail" id="tt-detail"></div>
+</div>
+
+<div id="controls">
+  <div id="timeline-row">
+    <button id="play-btn" aria-label="Play/Pause">&#9654;</button>
+    <input type="range" id="timeline-slider" min="0" max="14" value="0" step="1">
+    <span id="time-display">0</span>
+    <span id="char-count"></span>
+  </div>
+  <div id="info-panel">
+    <span class="info-selected" id="info-selected"></span>
+    <span class="info-hint">
+      <kbd>&#8592;</kbd><kbd>&#8594;</kbd> time
+      <kbd>Space</kbd> play
+      <kbd>Tab</kbd> cycle
+      <kbd>&#8593;</kbd><kbd>&#8595;</kbd> scroll
+      <kbd>Esc</kbd> back
+    </span>
+  </div>
+</div>
+
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<script src="../shared/data.js"></script>
+<script src="../shared/zzengine.js"></script>
+<script>
+(function() {
+  'use strict';
+
+  // ── Bootstrap ──
+  const zz = createZZ();
+  const dims = ZZ_DIMENSIONS;
+
+  // ── State ──
+  let currentTime = 0;
+  let selectedId = null;
+  let hoveredId = null;
+  let isPlaying = false;
+  let playTimer = null;
+  let charCycleIndex = -1;
+
+  // ── DOM refs ──
+  const svgEl = document.getElementById('chart');
+  const tooltip = document.getElementById('tooltip');
+  const slider = document.getElementById('timeline-slider');
+  const playBtn = document.getElementById('play-btn');
+  const eraLabel = document.getElementById('era-label');
+  const timeYear = document.getElementById('time-year');
+  const timeDisplay = document.getElementById('time-display');
+  const charCount = document.getElementById('char-count');
+  const infoSelected = document.getElementById('info-selected');
+
+  // ── D3 setup ──
+  const svg = d3.select('#chart');
+  const gAxes = svg.append('g').attr('class', 'axes-group');
+  const gLines = svg.append('g').attr('class', 'lines-group');
+  const gNodes = svg.append('g').attr('class', 'nodes-group');
+
+  // ── Layout constants ──
+  const MARGIN = { top: 60, right: 60, bottom: 40, left: 60 };
+  const NO_CONN_ZONE = 0.12; // fraction of axis height reserved for "no connection" area at bottom
+
+  // ── Compute layout dimensions ──
+  function getSize() {
+    const rect = svgEl.parentElement.getBoundingClientRect();
+    return {
+      width: rect.width,
+      height: rect.height,
+      innerWidth: rect.width - MARGIN.left - MARGIN.right,
+      innerHeight: rect.height - MARGIN.top - MARGIN.bottom
+    };
+  }
+
+  // ── Axis x-positions ──
+  function axisX(dimIndex, size) {
+    if (dims.length <= 1) return MARGIN.left + size.innerWidth / 2;
+    return MARGIN.left + dimIndex * (size.innerWidth / (dims.length - 1));
+  }
+
+  // ── Compute character positions on each axis ──
+  function computePositions(time, size) {
+    const activeCells = zz.getActiveCells(time);
+    const activeIds = new Set(activeCells.map(c => c.id));
+    const cellMap = new Map(activeCells.map(c => [c.id, c]));
+
+    const axisTop = MARGIN.top + 10;
+    const axisBottom = MARGIN.top + size.innerHeight;
+    const connZoneHeight = (axisBottom - axisTop) * (1 - NO_CONN_ZONE);
+    const noConnY = axisBottom - 8; // Y for "no connection" characters
+
+    // For each character, find their position on each axis
+    const charPositions = []; // [{id, name, faction, factionColor, points: [{x, y, dimId, dimIndex, inRank}]}]
+
+    for (const cell of activeCells) {
+      const points = [];
+
+      for (let di = 0; di < dims.length; di++) {
+        const dim = dims[di];
+        const x = axisX(di, size);
+        const ranks = zz.getRanks(dim.id, time);
+
+        let inRank = false;
+        let y = noConnY;
+
+        // Find which rank this cell belongs to
+        for (const rank of ranks) {
+          const idx = rank.cells.indexOf(cell.id);
+          if (idx !== -1) {
+            inRank = true;
+            // Position within the full ranking system:
+            // We need to place all rank members across the connectable zone
+            // First, compute a global ordering of all ranked cells on this axis
+            break;
+          }
+        }
+
+        if (!inRank) {
+          points.push({ x, y, dimId: dim.id, dimIndex: di, inRank: false });
+          continue;
+        }
+
+        // Build a flat ordering of all ranked cells for this dimension
+        // Each rank is a chain; we place them sequentially
+        const allRanked = [];
+        for (const rank of ranks) {
+          for (const cid of rank.cells) {
+            if (activeIds.has(cid)) {
+              allRanked.push(cid);
+            }
+          }
+        }
+
+        const posInAll = allRanked.indexOf(cell.id);
+        const total = allRanked.length;
+
+        if (total === 1) {
+          y = axisTop + connZoneHeight / 2;
+        } else {
+          y = axisTop + (posInAll / (total - 1)) * connZoneHeight;
+        }
+
+        points.push({ x, y, dimId: dim.id, dimIndex: di, inRank: true });
+      }
+
+      charPositions.push({
+        id: cell.id,
+        name: cell.name,
+        subtitle: cell.subtitle,
+        faction: cell.faction,
+        factionColor: cell.factionColor,
+        location: cell.locationName,
+        points
+      });
+    }
+
+    return charPositions;
+  }
+
+  // ── D3 line generator (curved) ──
+  const lineGen = d3.line()
+    .x(d => d.x)
+    .y(d => d.y)
+    .curve(d3.curveMonotoneX);
+
+  // ── Draw axes (static-ish, redrawn on resize) ──
+  function drawAxes(size) {
+    const axisTop = MARGIN.top + 10;
+    const axisBottom = MARGIN.top + size.innerHeight;
+    const noConnStart = axisTop + (axisBottom - axisTop) * (1 - NO_CONN_ZONE);
+
+    gAxes.selectAll('*').remove();
+
+    for (let di = 0; di < dims.length; di++) {
+      const dim = dims[di];
+      const x = axisX(di, size);
+
+      // Axis line (connected zone)
+      gAxes.append('line')
+        .attr('x1', x).attr('y1', axisTop)
+        .attr('x2', x).attr('y2', noConnStart)
+        .attr('stroke', '#1e2030')
+        .attr('stroke-width', 1.5);
+
+      // Axis line (no-connection zone) - dashed
+      gAxes.append('line')
+        .attr('x1', x).attr('y1', noConnStart + 4)
+        .attr('x2', x).attr('y2', axisBottom)
+        .attr('stroke', '#161828')
+        .attr('stroke-width', 1)
+        .attr('stroke-dasharray', '2,3');
+
+      // Dimension label
+      gAxes.append('text')
+        .attr('class', 'axis-label')
+        .attr('x', x)
+        .attr('y', MARGIN.top - 12)
+        .attr('fill', dim.color)
+        .text(dim.label);
+
+      // Dimension description
+      gAxes.append('text')
+        .attr('class', 'axis-desc')
+        .attr('x', x)
+        .attr('y', MARGIN.top + 2)
+        .text(dim.desc.length > 28 ? dim.desc.substring(0, 26) + '...' : dim.desc);
+
+      // No-connection zone label
+      gAxes.append('text')
+        .attr('class', 'no-conn-label')
+        .attr('x', x)
+        .attr('y', axisBottom + 14)
+        .text('unlinked');
+
+      // Small tick marks along the axis
+      for (let t = 0; t <= 4; t++) {
+        const ty = axisTop + (t / 4) * (noConnStart - axisTop);
+        gAxes.append('line')
+          .attr('x1', x - 3).attr('y1', ty)
+          .attr('x2', x + 3).attr('y2', ty)
+          .attr('stroke', '#252740')
+          .attr('stroke-width', 1);
+      }
+    }
+  }
+
+  // ── Main render ──
+  function render(animate = true) {
+    const size = getSize();
+    const positions = computePositions(currentTime, size);
+    const duration = animate ? 600 : 0;
+
+    // Update header
+    const tl = ZZ_TIMELINE[currentTime];
+    eraLabel.textContent = tl ? tl.label : '';
+    timeYear.textContent = tl ? tl.year : '';
+    timeDisplay.textContent = currentTime;
+    slider.value = currentTime;
+    charCount.textContent = positions.length + ' characters';
+
+    // Determine highlight state
+    const activeHighlight = selectedId || hoveredId;
+
+    // ── Polylines ──
+    const lines = gLines.selectAll('.char-line')
+      .data(positions, d => d.id);
+
+    // EXIT
+    lines.exit()
+      .transition().duration(duration)
+      .style('stroke-opacity', 0)
+      .remove();
+
+    // ENTER
+    const linesEnter = lines.enter()
+      .append('path')
+      .attr('class', 'char-line')
+      .attr('d', d => lineGen(d.points))
+      .style('stroke', d => d.factionColor)
+      .style('stroke-opacity', 0)
+      .on('mouseenter', function(ev, d) { onCharHover(d.id, ev); })
+      .on('mouseleave', function() { onCharUnhover(); })
+      .on('click', function(ev, d) { onCharClick(d.id); });
+
+    linesEnter
+      .transition().duration(duration)
+      .style('stroke-opacity', d => {
+        if (!activeHighlight) return 0.3;
+        return d.id === activeHighlight ? 0.9 : 0.08;
+      });
+
+    // UPDATE
+    const linesMerge = lines.merge(linesEnter);
+
+    linesMerge
+      .transition().duration(duration)
+      .attr('d', d => lineGen(d.points))
+      .style('stroke', d => d.factionColor)
+      .style('stroke-opacity', d => {
+        if (!activeHighlight) return 0.3;
+        return d.id === activeHighlight ? 0.9 : 0.08;
+      })
+      .style('stroke-width', d => {
+        if (!activeHighlight) return 1.8;
+        return d.id === activeHighlight ? 3.5 : 1;
+      });
+
+    // Apply classes (for non-transition effects)
+    linesMerge
+      .classed('highlighted', d => d.id === activeHighlight)
+      .classed('dimmed', d => activeHighlight && d.id !== activeHighlight);
+
+    // ── Node dots ──
+    // Flatten all points
+    const allDots = [];
+    for (const cp of positions) {
+      for (const pt of cp.points) {
+        allDots.push({
+          charId: cp.id,
+          name: cp.name,
+          subtitle: cp.subtitle,
+          faction: cp.faction,
+          factionColor: cp.factionColor,
+          location: cp.location,
+          x: pt.x,
+          y: pt.y,
+          dimId: pt.dimId,
+          inRank: pt.inRank
+        });
+      }
+    }
+
+    const nodes = gNodes.selectAll('.char-node')
+      .data(allDots, d => d.charId + ':' + d.dimId);
+
+    nodes.exit()
+      .transition().duration(duration)
+      .attr('r', 0)
+      .remove();
+
+    const nodesEnter = nodes.enter()
+      .append('circle')
+      .attr('class', 'char-node')
+      .attr('cx', d => d.x)
+      .attr('cy', d => d.y)
+      .attr('r', 0)
+      .attr('fill', d => d.inRank ? d.factionColor : '#1e2030')
+      .attr('stroke', d => d.factionColor)
+      .attr('stroke-width', d => d.inRank ? 0 : 1)
+      .on('mouseenter', function(ev, d) { onCharHover(d.charId, ev); })
+      .on('mouseleave', function() { onCharUnhover(); })
+      .on('click', function(ev, d) { onCharClick(d.charId); });
+
+    nodesEnter
+      .transition().duration(duration)
+      .attr('r', d => {
+        if (activeHighlight && d.charId === activeHighlight) return 5;
+        if (d.inRank) return 3;
+        return 2;
+      });
+
+    const nodesMerge = nodes.merge(nodesEnter);
+
+    nodesMerge
+      .transition().duration(duration)
+      .attr('cx', d => d.x)
+      .attr('cy', d => d.y)
+      .attr('r', d => {
+        if (activeHighlight && d.charId === activeHighlight) return 5;
+        if (d.inRank) return 3;
+        return 2;
+      })
+      .attr('fill', d => d.inRank ? d.factionColor : '#1e2030')
+      .attr('stroke', d => d.factionColor)
+      .attr('stroke-width', d => d.inRank ? 0 : 1)
+      .style('opacity', d => {
+        if (!activeHighlight) return d.inRank ? 0.8 : 0.4;
+        return d.charId === activeHighlight ? 1 : 0.1;
+      });
+
+    nodesMerge
+      .classed('highlighted', d => d.charId === activeHighlight)
+      .classed('dimmed', d => activeHighlight && d.charId !== activeHighlight);
+
+    // ── Info panel ──
+    updateInfoPanel(positions);
+  }
+
+  // ── Info panel ──
+  function updateInfoPanel(positions) {
+    const id = selectedId || hoveredId;
+    if (!id) {
+      infoSelected.innerHTML = '';
+      return;
+    }
+    const cp = positions ? positions.find(p => p.id === id) : null;
+    if (!cp) {
+      // Character not active at this time
+      const charDef = ZZ_CHARACTERS.find(c => c.id === id);
+      if (charDef) {
+        infoSelected.innerHTML = `<span class="sel-name">${charDef.name}</span> <span style="color:#4e5270">not active at this time</span>`;
+      } else {
+        infoSelected.innerHTML = '';
+      }
+      return;
+    }
+
+    const factionLabel = ZZ_FACTION_LABELS[cp.faction] || cp.faction;
+    const linkedDims = cp.points.filter(p => p.inRank).map(p => {
+      const dim = zz.dimensions.get(p.dimId);
+      return `<span style="color:${dim.color}">${dim.label}</span>`;
+    }).join(', ');
+
+    infoSelected.innerHTML =
+      `<span class="tt-faction" style="background:${cp.factionColor}"></span>` +
+      `<span class="sel-name">${cp.name}</span> ` +
+      `<span style="color:#5a5e7a">${cp.subtitle}</span> ` +
+      `<span style="color:#4e5270;margin-left:8px">${factionLabel} / ${cp.location}</span>` +
+      (linkedDims ? ` <span style="color:#3e4260;margin-left:8px">Linked in: ${linkedDims}</span>` : '');
+  }
+
+  // ── Tooltip ──
+  function showTooltip(charId, ev) {
+    const cells = zz.getActiveCells(currentTime);
+    const cell = cells.find(c => c.id === charId);
+    if (!cell) { hideTooltip(); return; }
+
+    const factionLabel = ZZ_FACTION_LABELS[cell.faction] || cell.faction;
+
+    // Count linked dims
+    const linkedDims = [];
+    for (const dim of dims) {
+      const rank = zz.getRankForCell(charId, dim.id, currentTime);
+      if (rank) linkedDims.push(dim);
+    }
+
+    document.getElementById('tt-name').innerHTML =
+      `<span class="tt-faction" style="background:${cell.factionColor}"></span>${cell.name}`;
+    document.getElementById('tt-subtitle').textContent = cell.subtitle;
+    document.getElementById('tt-detail').innerHTML =
+      `${factionLabel} &middot; ${cell.locationName}<br>` +
+      `Linked in ${linkedDims.length} dimension${linkedDims.length !== 1 ? 's' : ''}: ` +
+      linkedDims.map(d => `<span style="color:${d.color}">${d.label}</span>`).join(', ');
+
+    tooltip.classList.add('visible');
+    positionTooltip(ev);
+  }
+
+  function positionTooltip(ev) {
+    const tx = ev.clientX + 14;
+    const ty = ev.clientY - 10;
+    const rect = tooltip.getBoundingClientRect();
+    const maxX = window.innerWidth - rect.width - 10;
+    const maxY = window.innerHeight - rect.height - 10;
+    tooltip.style.left = Math.min(tx, maxX) + 'px';
+    tooltip.style.top = Math.min(ty, maxY) + 'px';
+  }
+
+  function hideTooltip() {
+    tooltip.classList.remove('visible');
+  }
+
+  // ── Interaction handlers ──
+  function onCharHover(id, ev) {
+    hoveredId = id;
+    showTooltip(id, ev);
+    render(false);
+  }
+
+  function onCharUnhover() {
+    hoveredId = null;
+    hideTooltip();
+    render(false);
+  }
+
+  function onCharClick(id) {
+    if (selectedId === id) {
+      selectedId = null;
+    } else {
+      selectedId = id;
+    }
+    charCycleIndex = -1;
+    render(false);
+  }
+
+  // ── Time control ──
+  function setTime(t, animate = true) {
+    currentTime = Math.max(0, Math.min(14, t));
+    render(animate);
+  }
+
+  function togglePlay() {
+    isPlaying = !isPlaying;
+    playBtn.classList.toggle('playing', isPlaying);
+    playBtn.innerHTML = isPlaying ? '&#9646;&#9646;' : '&#9654;';
+
+    if (isPlaying) {
+      playTimer = setInterval(() => {
+        if (currentTime >= 14) {
+          currentTime = 0;
+        } else {
+          currentTime++;
+        }
+        setTime(currentTime, true);
+      }, 1800);
+    } else {
+      clearInterval(playTimer);
+      playTimer = null;
+    }
+  }
+
+  // ── Event listeners ──
+  slider.addEventListener('input', () => {
+    if (isPlaying) togglePlay();
+    setTime(parseInt(slider.value), true);
+  });
+
+  playBtn.addEventListener('click', togglePlay);
+
+  // Click on background to deselect
+  svgEl.addEventListener('click', (ev) => {
+    if (ev.target === svgEl || ev.target.tagName === 'line' || ev.target.tagName === 'text') {
+      selectedId = null;
+      hoveredId = null;
+      charCycleIndex = -1;
+      hideTooltip();
+      render(false);
+    }
+  });
+
+  // Mouse move for tooltip positioning
+  svgEl.addEventListener('mousemove', (ev) => {
+    if (hoveredId) positionTooltip(ev);
+  });
+
+  // ── Keyboard ──
+  document.addEventListener('keydown', (ev) => {
+    switch (ev.key) {
+      case 'ArrowLeft':
+        ev.preventDefault();
+        if (isPlaying) togglePlay();
+        setTime(currentTime - 1);
+        break;
+      case 'ArrowRight':
+        ev.preventDefault();
+        if (isPlaying) togglePlay();
+        setTime(currentTime + 1);
+        break;
+      case ' ':
+        ev.preventDefault();
+        togglePlay();
+        break;
+      case 'Tab': {
+        ev.preventDefault();
+        const cells = zz.getActiveCells(currentTime);
+        if (cells.length === 0) break;
+        if (ev.shiftKey) {
+          charCycleIndex = (charCycleIndex - 1 + cells.length) % cells.length;
+        } else {
+          charCycleIndex = (charCycleIndex + 1) % cells.length;
+        }
+        selectedId = cells[charCycleIndex].id;
+        render(false);
+        break;
+      }
+      case 'ArrowUp': {
+        ev.preventDefault();
+        const cells = zz.getActiveCells(currentTime);
+        if (cells.length === 0) break;
+        if (charCycleIndex <= 0) {
+          charCycleIndex = cells.length - 1;
+        } else {
+          charCycleIndex--;
+        }
+        selectedId = cells[charCycleIndex].id;
+        render(false);
+        break;
+      }
+      case 'ArrowDown': {
+        ev.preventDefault();
+        const cells = zz.getActiveCells(currentTime);
+        if (cells.length === 0) break;
+        charCycleIndex = (charCycleIndex + 1) % cells.length;
+        selectedId = cells[charCycleIndex].id;
+        render(false);
+        break;
+      }
+      case 'Escape':
+        ev.preventDefault();
+        if (selectedId) {
+          selectedId = null;
+          hoveredId = null;
+          charCycleIndex = -1;
+          hideTooltip();
+          render(false);
+        } else {
+          window.location.href = 'index.html';
+        }
+        break;
+    }
+  });
+
+  // ── Resize ──
+  let resizeTimer;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      const size = getSize();
+      drawAxes(size);
+      render(false);
+    }, 100);
+  });
+
+  // ── Init ──
+  function init() {
+    const size = getSize();
+    drawAxes(size);
+    render(false);
+  }
+
+  // Wait for fonts/layout
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    requestAnimationFrame(init);
+  }
+
+})();
+</script>
+</body>
+</html>

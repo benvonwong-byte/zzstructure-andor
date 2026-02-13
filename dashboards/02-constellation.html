@@ -1,0 +1,965 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Force Constellation · ZZStructure</title>
+<style>
+:root {
+  --bg: #050510;
+  --panel: rgba(8,10,24,0.88);
+  --border: rgba(255,255,255,0.07);
+  --text: #d8d5ce;
+  --dim: #6a6f7e;
+  --gold: #f0c040;
+  --blue: #4a9eff;
+  --glow: rgba(255,255,255,0.12);
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+html, body { width:100%; height:100%; overflow:hidden; }
+body {
+  font-family: 'SF Pro Display',-apple-system,'Inter','Segoe UI',sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+  cursor: default;
+}
+
+/* Canvas fills everything */
+#galaxy { position:fixed; inset:0; display:block; }
+
+/* ── Top-Left: Back + Title ── */
+#header {
+  position: fixed; top: 0; left: 0; z-index: 10;
+  padding: 20px 24px;
+  pointer-events: none;
+}
+#header a, #header span { pointer-events: auto; }
+#header .back {
+  display: inline-block;
+  font-size: 11px; letter-spacing: 2px; text-transform: uppercase;
+  color: var(--dim); text-decoration: none;
+  margin-bottom: 6px;
+  transition: color 0.2s;
+}
+#header .back:hover { color: var(--text); }
+#header h1 {
+  font-size: 22px; font-weight: 600; letter-spacing: 2px;
+  color: var(--gold);
+}
+#header h1 span { color: var(--text); font-weight: 300; }
+#header .era {
+  font-size: 12px; color: var(--dim); margin-top: 3px;
+  letter-spacing: 0.5px;
+}
+
+/* ── Top-Right: Dimension Toggles ── */
+#dim-toggles {
+  position: fixed; top: 20px; right: 20px; z-index: 10;
+  display: flex; flex-direction: column; gap: 6px;
+  align-items: flex-end;
+}
+.dim-pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 4px 12px; border-radius: 12px;
+  font-size: 11px; letter-spacing: 1px; font-weight: 500;
+  cursor: pointer; user-select: none;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  transition: all 0.25s ease;
+}
+.dim-pill .dot {
+  width: 8px; height: 8px; border-radius: 50%;
+  transition: opacity 0.25s;
+}
+.dim-pill .key {
+  font-size: 9px; color: var(--dim); margin-left: 4px;
+  font-family: monospace;
+}
+.dim-pill.off { opacity: 0.35; }
+.dim-pill.off .dot { opacity: 0.3; }
+.dim-pill:hover { border-color: rgba(255,255,255,0.15); }
+
+/* ── Bottom: Time Slider ── */
+#time-bar {
+  position: fixed; bottom: 0; left: 0; right: 0; z-index: 10;
+  padding: 10px 24px 18px;
+  background: linear-gradient(transparent, rgba(5,5,16,0.92) 40%);
+  pointer-events: none;
+}
+#time-bar * { pointer-events: auto; }
+#time-controls {
+  display: flex; align-items: center; gap: 12px;
+  max-width: 900px; margin: 0 auto;
+}
+#play-btn {
+  width: 32px; height: 32px; border-radius: 50%;
+  background: rgba(255,255,255,0.06);
+  border: 1px solid var(--border);
+  color: var(--text); font-size: 14px;
+  cursor: pointer; display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0; transition: background 0.2s;
+}
+#play-btn:hover { background: rgba(255,255,255,0.12); }
+#time-slider {
+  flex: 1; -webkit-appearance: none; appearance: none;
+  height: 3px; background: rgba(255,255,255,0.1);
+  border-radius: 2px; outline: none; cursor: pointer;
+}
+#time-slider::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 14px; height: 14px;
+  border-radius: 50%; background: var(--gold);
+  box-shadow: 0 0 8px rgba(240,192,64,0.5);
+  cursor: pointer;
+}
+#time-slider::-moz-range-thumb {
+  width: 14px; height: 14px; border: none;
+  border-radius: 50%; background: var(--gold);
+  box-shadow: 0 0 8px rgba(240,192,64,0.5);
+  cursor: pointer;
+}
+#time-label {
+  font-size: 12px; color: var(--dim);
+  min-width: 60px; text-align: right;
+  letter-spacing: 0.5px; flex-shrink: 0;
+}
+#time-ticks {
+  display: flex; justify-content: space-between;
+  max-width: 900px; margin: 6px auto 0;
+  padding: 0 44px 0 44px;
+}
+.tick {
+  font-size: 7px; color: rgba(255,255,255,0.15);
+  text-align: center; width: 2px; cursor: pointer;
+  transition: color 0.2s;
+}
+.tick:hover { color: var(--dim); }
+.tick.active { color: var(--gold); }
+
+/* ── Bottom-Left: Info Panel ── */
+#info-panel {
+  position: fixed; bottom: 80px; left: 20px; z-index: 10;
+  width: 260px; padding: 16px 18px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  opacity: 0; transform: translateY(8px);
+  transition: opacity 0.3s, transform 0.3s;
+  pointer-events: none;
+}
+#info-panel.visible {
+  opacity: 1; transform: translateY(0); pointer-events: auto;
+}
+#info-name {
+  font-size: 16px; font-weight: 600; margin-bottom: 2px;
+}
+#info-subtitle {
+  font-size: 11px; color: var(--dim); margin-bottom: 8px;
+}
+#info-details {
+  font-size: 11px; color: var(--dim); line-height: 1.7;
+}
+#info-details .label { color: rgba(255,255,255,0.3); letter-spacing: 1px; text-transform: uppercase; font-size: 9px; }
+#info-connections {
+  margin-top: 10px; padding-top: 8px;
+  border-top: 1px solid var(--border);
+  font-size: 10px; color: var(--dim); line-height: 1.7;
+}
+#info-connections .conn-dim {
+  display: inline-block; width: 6px; height: 6px; border-radius: 50%;
+  margin-right: 4px; vertical-align: middle;
+}
+
+/* ── Tooltip ── */
+#tooltip {
+  position: fixed; z-index: 20;
+  padding: 6px 10px; border-radius: 6px;
+  background: rgba(12,14,28,0.94);
+  border: 1px solid var(--border);
+  font-size: 11px; color: var(--text);
+  pointer-events: none;
+  opacity: 0; transition: opacity 0.15s;
+  white-space: nowrap;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+#tooltip.visible { opacity: 1; }
+#tooltip .tt-name { font-weight: 600; }
+#tooltip .tt-sub { color: var(--dim); font-size: 10px; }
+
+/* ── Stats (bottom-right) ── */
+#stats {
+  position: fixed; bottom: 80px; right: 20px; z-index: 10;
+  font-size: 9px; color: rgba(255,255,255,0.15);
+  letter-spacing: 1px; text-align: right;
+  pointer-events: none;
+}
+
+/* ── Keyboard hint ── */
+#keyhint {
+  position: fixed; bottom: 80px; right: 20px; z-index: 9;
+  font-size: 9px; color: rgba(255,255,255,0.12);
+  letter-spacing: 0.5px; text-align: right;
+  line-height: 1.8;
+  pointer-events: none;
+}
+</style>
+</head>
+<body>
+
+<canvas id="galaxy"></canvas>
+
+<!-- Header -->
+<div id="header">
+  <a class="back" href="../index.html">&larr; ZZStructure</a>
+  <h1>Force <span>Constellation</span></h1>
+  <div class="era" id="era-label"></div>
+</div>
+
+<!-- Dimension Toggles -->
+<div id="dim-toggles"></div>
+
+<!-- Time Bar -->
+<div id="time-bar">
+  <div id="time-controls">
+    <button id="play-btn" title="Play / Pause (Space)">&#9654;</button>
+    <input type="range" id="time-slider" min="0" max="14" step="1" value="5">
+    <span id="time-label"></span>
+  </div>
+  <div id="time-ticks"></div>
+</div>
+
+<!-- Info Panel -->
+<div id="info-panel">
+  <div id="info-name"></div>
+  <div id="info-subtitle"></div>
+  <div id="info-details"></div>
+  <div id="info-connections"></div>
+</div>
+
+<!-- Tooltip -->
+<div id="tooltip">
+  <div class="tt-name"></div>
+  <div class="tt-sub"></div>
+</div>
+
+<!-- Keyboard Hints -->
+<div id="keyhint">
+  arrows: time &middot; space: play &middot; 1-6: dims<br>
+  tab: cycle &middot; +/-: zoom &middot; esc: back
+</div>
+
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<script src="../shared/data.js"></script>
+<script src="../shared/zzengine.js"></script>
+<script>
+(function() {
+  'use strict';
+
+  // ── Bootstrap ──
+  const zz = createZZ();
+
+  // ── State ──
+  let currentTime = 5;
+  let activeDims = new Set(ZZ_DIMENSIONS.map(d => d.id));
+  let selectedId = null;
+  let hoveredId = null;
+  let playing = false;
+  let playInterval = null;
+
+  // Transform state for pan/zoom
+  let transform = { x: 0, y: 0, k: 1 };
+
+  // Simulation nodes/links
+  let simNodes = [];
+  let simLinks = [];
+  let nodeMap = new Map();
+  let simulation = null;
+
+  // Star particles
+  const STAR_COUNT = 400;
+  let stars = [];
+
+  // Canvas
+  const canvas = document.getElementById('galaxy');
+  const ctx = canvas.getContext('2d');
+  let W, H;
+  let animFrame = null;
+  let needsRender = true;
+
+  // Dim color map
+  const dimColorMap = new Map();
+  ZZ_DIMENSIONS.forEach(d => dimColorMap.set(d.id, d.color));
+
+  // ── Resize ──
+  function resize() {
+    W = window.innerWidth;
+    H = window.innerHeight;
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = W * dpr;
+    canvas.height = H * dpr;
+    canvas.style.width = W + 'px';
+    canvas.style.height = H + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    needsRender = true;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // ── Star Particles ──
+  function initStars() {
+    stars = [];
+    for (let i = 0; i < STAR_COUNT; i++) {
+      stars.push({
+        x: Math.random() * W * 2 - W * 0.5,
+        y: Math.random() * H * 2 - H * 0.5,
+        r: Math.random() * 1.2 + 0.3,
+        alpha: Math.random() * 0.5 + 0.1,
+        drift: (Math.random() - 0.5) * 0.08,
+        phase: Math.random() * Math.PI * 2,
+        twinkleSpeed: Math.random() * 0.02 + 0.005,
+      });
+    }
+  }
+  initStars();
+
+  // ── Build Dimension Toggles ──
+  const togglesEl = document.getElementById('dim-toggles');
+  ZZ_DIMENSIONS.forEach((d, i) => {
+    const pill = document.createElement('div');
+    pill.className = 'dim-pill';
+    pill.dataset.dim = d.id;
+    pill.innerHTML = `<span class="dot" style="background:${d.color}"></span>${d.label}<span class="key">${i + 1}</span>`;
+    pill.addEventListener('click', () => toggleDim(d.id));
+    togglesEl.appendChild(pill);
+  });
+
+  function updateDimPills() {
+    document.querySelectorAll('.dim-pill').forEach(p => {
+      p.classList.toggle('off', !activeDims.has(p.dataset.dim));
+    });
+  }
+
+  function toggleDim(dimId) {
+    if (activeDims.has(dimId)) activeDims.delete(dimId);
+    else activeDims.add(dimId);
+    updateDimPills();
+    rebuildGraph();
+  }
+
+  // ── Build Time Ticks ──
+  const ticksEl = document.getElementById('time-ticks');
+  ZZ_TIMELINE.forEach(t => {
+    const tick = document.createElement('div');
+    tick.className = 'tick';
+    tick.textContent = '|';
+    tick.title = t.label;
+    tick.addEventListener('click', () => setTime(t.time));
+    ticksEl.appendChild(tick);
+  });
+
+  function updateTimeTicks() {
+    const ticks = ticksEl.querySelectorAll('.tick');
+    ticks.forEach((t, i) => t.classList.toggle('active', i === currentTime));
+  }
+
+  // ── Time Controls ──
+  const slider = document.getElementById('time-slider');
+  const timeLabel = document.getElementById('time-label');
+  const eraLabel = document.getElementById('era-label');
+  const playBtn = document.getElementById('play-btn');
+
+  slider.addEventListener('input', () => setTime(parseInt(slider.value)));
+
+  function setTime(t) {
+    t = Math.max(0, Math.min(14, t));
+    if (t === currentTime) return;
+    currentTime = t;
+    slider.value = t;
+    const tl = ZZ_TIMELINE[t];
+    timeLabel.textContent = tl.year;
+    eraLabel.textContent = `${tl.label} (${tl.year})`;
+    updateTimeTicks();
+    rebuildGraph();
+  }
+
+  function togglePlay() {
+    playing = !playing;
+    playBtn.innerHTML = playing ? '&#10074;&#10074;' : '&#9654;';
+    if (playing) {
+      playInterval = setInterval(() => {
+        let next = currentTime + 1;
+        if (next > 14) next = 0;
+        setTime(next);
+      }, 2200);
+    } else {
+      clearInterval(playInterval);
+    }
+  }
+  playBtn.addEventListener('click', togglePlay);
+
+  // ── Graph Building ──
+  function rebuildGraph() {
+    const cells = zz.getActiveCells(currentTime);
+    const links = zz.getActiveLinks(currentTime, activeDims.size === 6 ? null : activeDims);
+
+    // Active cell ids
+    const activeIds = new Set(cells.map(c => c.id));
+
+    // Count connections per node
+    const connCount = new Map();
+    for (const c of cells) connCount.set(c.id, 0);
+    for (const l of links) {
+      if (activeIds.has(l.source) && activeIds.has(l.target)) {
+        connCount.set(l.source, (connCount.get(l.source) || 0) + 1);
+        connCount.set(l.target, (connCount.get(l.target) || 0) + 1);
+      }
+    }
+
+    // Preserve existing positions where possible
+    const oldPositions = new Map();
+    for (const n of simNodes) {
+      oldPositions.set(n.id, { x: n.x, y: n.y, vx: n.vx, vy: n.vy });
+    }
+
+    simNodes = cells.map(c => {
+      const old = oldPositions.get(c.id);
+      const conn = connCount.get(c.id) || 0;
+      return {
+        id: c.id,
+        name: c.name,
+        subtitle: c.subtitle,
+        location: c.locationName,
+        faction: c.faction,
+        factionColor: c.factionColor,
+        conn: conn,
+        radius: Math.max(5, Math.min(18, 6 + conn * 1.8)),
+        x: old ? old.x : (W / 2 + (Math.random() - 0.5) * W * 0.5),
+        y: old ? old.y : (H / 2 + (Math.random() - 0.5) * H * 0.5),
+        vx: old ? old.vx * 0.3 : 0,
+        vy: old ? old.vy * 0.3 : 0,
+      };
+    });
+
+    nodeMap = new Map();
+    simNodes.forEach(n => nodeMap.set(n.id, n));
+
+    simLinks = links.filter(l => activeIds.has(l.source) && activeIds.has(l.target)).map(l => ({
+      source: l.source,
+      target: l.target,
+      dimension: l.dimension,
+    }));
+
+    // Check if selected node still exists
+    if (selectedId && !nodeMap.has(selectedId)) {
+      selectedId = null;
+      updateInfoPanel();
+    }
+
+    // Restart simulation
+    startSimulation();
+    needsRender = true;
+  }
+
+  // ── Force Simulation ──
+  function startSimulation() {
+    if (simulation) simulation.stop();
+
+    simulation = d3.forceSimulation(simNodes)
+      .force('charge', d3.forceManyBody().strength(-120).distanceMax(300))
+      .force('center', d3.forceCenter(W / 2, H / 2).strength(0.05))
+      .force('link', d3.forceLink(simLinks).id(d => d.id).distance(80).strength(0.4))
+      .force('collide', d3.forceCollide().radius(d => d.radius + 4).strength(0.6))
+      .force('x', d3.forceX(W / 2).strength(0.015))
+      .force('y', d3.forceY(H / 2).strength(0.015))
+      .alphaDecay(0.025)
+      .velocityDecay(0.35)
+      .on('tick', () => { needsRender = true; });
+  }
+
+  // ── Info Panel ──
+  const infoPanel = document.getElementById('info-panel');
+  const infoName = document.getElementById('info-name');
+  const infoSub = document.getElementById('info-subtitle');
+  const infoDetails = document.getElementById('info-details');
+  const infoConn = document.getElementById('info-connections');
+
+  function updateInfoPanel() {
+    if (!selectedId || !nodeMap.has(selectedId)) {
+      infoPanel.classList.remove('visible');
+      return;
+    }
+    const node = nodeMap.get(selectedId);
+    const factionLabel = ZZ_FACTION_LABELS[node.faction] || node.faction;
+
+    infoName.textContent = node.name;
+    infoName.style.color = node.factionColor;
+    infoSub.textContent = node.subtitle;
+
+    infoDetails.innerHTML =
+      `<span class="label">Location</span> ${node.location}<br>` +
+      `<span class="label">Faction</span> ${factionLabel}<br>` +
+      `<span class="label">Connections</span> ${node.conn}`;
+
+    // Show connections by dimension
+    const connected = zz.getConnected(selectedId, currentTime, activeDims.size === 6 ? null : activeDims);
+    let connHtml = '';
+    for (const dimDef of ZZ_DIMENSIONS) {
+      if (!activeDims.has(dimDef.id)) continue;
+      const dimLinks = zz.getActiveLinks(currentTime, new Set([dimDef.id]));
+      const neighbors = [];
+      for (const l of dimLinks) {
+        if (l.source === selectedId && nodeMap.has(l.target)) neighbors.push(nodeMap.get(l.target).name);
+        if (l.target === selectedId && nodeMap.has(l.source)) neighbors.push(nodeMap.get(l.source).name);
+      }
+      if (neighbors.length > 0) {
+        connHtml += `<span class="conn-dim" style="background:${dimDef.color}"></span>${dimDef.label}: ${neighbors.join(', ')}<br>`;
+      }
+    }
+    infoConn.innerHTML = connHtml || '<span style="color:rgba(255,255,255,0.2)">No connections</span>';
+
+    infoPanel.classList.add('visible');
+  }
+
+  // ── Tooltip ──
+  const tooltip = document.getElementById('tooltip');
+  const ttName = tooltip.querySelector('.tt-name');
+  const ttSub = tooltip.querySelector('.tt-sub');
+
+  function showTooltip(node, mx, my) {
+    ttName.textContent = node.name;
+    ttSub.textContent = `${node.location} · ${ZZ_FACTION_LABELS[node.faction] || node.faction}`;
+    tooltip.classList.add('visible');
+    // Position
+    let tx = mx + 14, ty = my - 10;
+    if (tx + 200 > W) tx = mx - 180;
+    if (ty < 10) ty = my + 20;
+    tooltip.style.left = tx + 'px';
+    tooltip.style.top = ty + 'px';
+  }
+
+  function hideTooltip() {
+    tooltip.classList.remove('visible');
+  }
+
+  // ── Coordinate transforms ──
+  function screenToWorld(sx, sy) {
+    return {
+      x: (sx - transform.x) / transform.k,
+      y: (sy - transform.y) / transform.k
+    };
+  }
+
+  function worldToScreen(wx, wy) {
+    return {
+      x: wx * transform.k + transform.x,
+      y: wy * transform.k + transform.y
+    };
+  }
+
+  // ── Hit Test ──
+  function hitTest(mx, my) {
+    const wp = screenToWorld(mx, my);
+    let closest = null, closestDist = Infinity;
+    for (const node of simNodes) {
+      const dx = node.x - wp.x;
+      const dy = node.y - wp.y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      const hitRadius = node.radius + 8 / transform.k;
+      if (dist < hitRadius && dist < closestDist) {
+        closest = node;
+        closestDist = dist;
+      }
+    }
+    return closest;
+  }
+
+  // ── Mouse Handling ──
+  let dragging = false;
+  let dragNode = null;
+  let panStart = null;
+  let lastMouse = { x: 0, y: 0 };
+
+  canvas.addEventListener('mousedown', (e) => {
+    const mx = e.clientX, my = e.clientY;
+    const hit = hitTest(mx, my);
+    if (hit) {
+      dragNode = hit;
+      dragNode.fx = dragNode.x;
+      dragNode.fy = dragNode.y;
+      if (simulation) simulation.alphaTarget(0.3).restart();
+    } else {
+      panStart = { x: mx - transform.x, y: my - transform.y };
+    }
+    dragging = true;
+  });
+
+  canvas.addEventListener('mousemove', (e) => {
+    const mx = e.clientX, my = e.clientY;
+    lastMouse.x = mx;
+    lastMouse.y = my;
+
+    if (dragging && dragNode) {
+      const wp = screenToWorld(mx, my);
+      dragNode.fx = wp.x;
+      dragNode.fy = wp.y;
+      needsRender = true;
+    } else if (dragging && panStart) {
+      transform.x = mx - panStart.x;
+      transform.y = my - panStart.y;
+      needsRender = true;
+    } else {
+      // Hover
+      const hit = hitTest(mx, my);
+      if (hit) {
+        canvas.style.cursor = 'pointer';
+        hoveredId = hit.id;
+        showTooltip(hit, mx, my);
+      } else {
+        canvas.style.cursor = 'default';
+        hoveredId = null;
+        hideTooltip();
+      }
+      needsRender = true;
+    }
+  });
+
+  canvas.addEventListener('mouseup', (e) => {
+    if (dragNode) {
+      // If barely moved, treat as click
+      const wp = screenToWorld(e.clientX, e.clientY);
+      const dx = dragNode.x - wp.x;
+      const dy = dragNode.y - wp.y;
+      if (Math.sqrt(dx * dx + dy * dy) < 5 / transform.k) {
+        selectedId = dragNode.id;
+        updateInfoPanel();
+      }
+      dragNode.fx = null;
+      dragNode.fy = null;
+      if (simulation) simulation.alphaTarget(0);
+      dragNode = null;
+    } else if (panStart) {
+      // If barely moved, treat as click on background
+      const movedDist = Math.abs(e.clientX - (panStart.x + transform.x)) + Math.abs(e.clientY - (panStart.y + transform.y));
+      if (movedDist < 3) {
+        selectedId = null;
+        updateInfoPanel();
+      }
+      panStart = null;
+    }
+    dragging = false;
+    needsRender = true;
+  });
+
+  canvas.addEventListener('mouseleave', () => {
+    hoveredId = null;
+    hideTooltip();
+    if (dragNode) {
+      dragNode.fx = null;
+      dragNode.fy = null;
+      dragNode = null;
+    }
+    dragging = false;
+    panStart = null;
+    needsRender = true;
+  });
+
+  // Zoom
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const mx = e.clientX, my = e.clientY;
+    const delta = -e.deltaY * 0.001;
+    const factor = Math.pow(2, delta);
+    zoomAt(mx, my, factor);
+  }, { passive: false });
+
+  function zoomAt(sx, sy, factor) {
+    const newK = Math.max(0.15, Math.min(6, transform.k * factor));
+    const ratio = newK / transform.k;
+    transform.x = sx - (sx - transform.x) * ratio;
+    transform.y = sy - (sy - transform.y) * ratio;
+    transform.k = newK;
+    needsRender = true;
+  }
+
+  // ── Keyboard ──
+  document.addEventListener('keydown', (e) => {
+    // Avoid interference with input
+    if (e.target.tagName === 'INPUT') return;
+
+    switch (e.key) {
+      case 'ArrowLeft':
+        e.preventDefault();
+        setTime(currentTime - 1);
+        break;
+      case 'ArrowRight':
+        e.preventDefault();
+        setTime(currentTime + 1);
+        break;
+      case ' ':
+        e.preventDefault();
+        togglePlay();
+        break;
+      case '1': case '2': case '3': case '4': case '5': case '6':
+        toggleDim(ZZ_DIMENSIONS[parseInt(e.key) - 1].id);
+        break;
+      case 'Tab':
+        e.preventDefault();
+        cycleNode(e.shiftKey ? -1 : 1);
+        break;
+      case 'Escape':
+        if (selectedId) {
+          selectedId = null;
+          updateInfoPanel();
+          needsRender = true;
+        } else {
+          window.location.href = '../index.html';
+        }
+        break;
+      case '+': case '=':
+        zoomAt(W / 2, H / 2, 1.25);
+        break;
+      case '-': case '_':
+        zoomAt(W / 2, H / 2, 0.8);
+        break;
+    }
+  });
+
+  function cycleNode(dir) {
+    if (simNodes.length === 0) return;
+    if (!selectedId) {
+      selectedId = simNodes[0].id;
+    } else {
+      const idx = simNodes.findIndex(n => n.id === selectedId);
+      const next = (idx + dir + simNodes.length) % simNodes.length;
+      selectedId = simNodes[next].id;
+    }
+    updateInfoPanel();
+    needsRender = true;
+  }
+
+  // ── Render ──
+  let frameCount = 0;
+
+  function render() {
+    animFrame = requestAnimationFrame(render);
+    frameCount++;
+
+    // Always update stars for twinkle (cheap)
+    const alwaysRender = true; // Star animation demands continuous render
+    if (!needsRender && !alwaysRender) return;
+    needsRender = false;
+
+    ctx.save();
+    // Clear
+    ctx.fillStyle = '#050510';
+    ctx.fillRect(0, 0, W, H);
+
+    // ── Draw Stars ──
+    const time = frameCount * 0.016; // ~60fps time
+    for (const s of stars) {
+      const sx = (s.x + s.drift * frameCount) % (W * 1.5);
+      const sy = s.y;
+      // Apply a very subtle parallax with transform
+      const px = sx * 0.97 + transform.x * 0.02;
+      const py = sy * 0.97 + transform.y * 0.02;
+      const twinkle = s.alpha * (0.6 + 0.4 * Math.sin(frameCount * s.twinkleSpeed + s.phase));
+      ctx.beginPath();
+      ctx.arc(px, py, s.r, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(200,210,255,${twinkle})`;
+      ctx.fill();
+    }
+
+    // Subtle nebula glow in center
+    const grd = ctx.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, W * 0.6);
+    grd.addColorStop(0, 'rgba(30,20,60,0.08)');
+    grd.addColorStop(0.5, 'rgba(15,10,40,0.04)');
+    grd.addColorStop(1, 'transparent');
+    ctx.fillStyle = grd;
+    ctx.fillRect(0, 0, W, H);
+
+    // ── Apply transform for world-space ──
+    ctx.translate(transform.x, transform.y);
+    ctx.scale(transform.k, transform.k);
+
+    // Connected set for highlighting
+    const connectedToSelected = selectedId ? zz.getConnected(selectedId, currentTime, activeDims.size === 6 ? null : activeDims) : new Set();
+    const connectedToHovered = hoveredId && hoveredId !== selectedId ? zz.getConnected(hoveredId, currentTime, activeDims.size === 6 ? null : activeDims) : new Set();
+
+    // ── Draw Links ──
+    for (const link of simLinks) {
+      const src = typeof link.source === 'object' ? link.source : nodeMap.get(link.source);
+      const tgt = typeof link.target === 'object' ? link.target : nodeMap.get(link.target);
+      if (!src || !tgt) continue;
+
+      const dimColor = dimColorMap.get(link.dimension) || '#555';
+      let alpha = 0.2;
+
+      // Highlight logic
+      const srcId = src.id;
+      const tgtId = tgt.id;
+      const involvesSelected = selectedId && (srcId === selectedId || tgtId === selectedId);
+      const involvesHovered = hoveredId && (srcId === hoveredId || tgtId === hoveredId);
+
+      if (selectedId) {
+        alpha = involvesSelected ? 0.7 : 0.06;
+      }
+      if (hoveredId && hoveredId !== selectedId) {
+        if (involvesHovered) alpha = Math.max(alpha, 0.6);
+      }
+
+      ctx.beginPath();
+      ctx.moveTo(src.x, src.y);
+      ctx.lineTo(tgt.x, tgt.y);
+      ctx.strokeStyle = dimColor;
+      ctx.globalAlpha = alpha;
+      ctx.lineWidth = involvesSelected || involvesHovered ? 2 / transform.k : 1 / transform.k;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+
+    // ── Draw Nodes ──
+    for (const node of simNodes) {
+      const isSelected = node.id === selectedId;
+      const isHovered = node.id === hoveredId;
+      const isConnectedToSel = connectedToSelected.has(node.id);
+      const isConnectedToHov = connectedToHovered.has(node.id);
+
+      let alpha = 1;
+      if (selectedId && !isSelected && !isConnectedToSel) alpha = 0.2;
+      if (hoveredId && hoveredId !== selectedId && !isHovered && !isConnectedToHov && !selectedId) alpha = 0.4;
+
+      const r = node.radius;
+
+      // Outer glow
+      ctx.save();
+      ctx.globalAlpha = alpha;
+
+      if (isSelected) {
+        // Bright selection ring
+        const ringGlow = ctx.createRadialGradient(node.x, node.y, r * 0.5, node.x, node.y, r * 3.5);
+        ringGlow.addColorStop(0, node.factionColor + 'aa');
+        ringGlow.addColorStop(0.4, node.factionColor + '33');
+        ringGlow.addColorStop(1, 'transparent');
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, r * 3.5, 0, Math.PI * 2);
+        ctx.fillStyle = ringGlow;
+        ctx.fill();
+
+        // Animated pulse ring
+        const pulse = 0.5 + 0.5 * Math.sin(frameCount * 0.05);
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, r * (1.8 + pulse * 0.6), 0, Math.PI * 2);
+        ctx.strokeStyle = node.factionColor;
+        ctx.globalAlpha = alpha * (0.3 + pulse * 0.3);
+        ctx.lineWidth = 1.5 / transform.k;
+        ctx.stroke();
+        ctx.globalAlpha = alpha;
+      } else if (isHovered) {
+        const hGlow = ctx.createRadialGradient(node.x, node.y, r * 0.3, node.x, node.y, r * 2.5);
+        hGlow.addColorStop(0, node.factionColor + '66');
+        hGlow.addColorStop(0.5, node.factionColor + '18');
+        hGlow.addColorStop(1, 'transparent');
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, r * 2.5, 0, Math.PI * 2);
+        ctx.fillStyle = hGlow;
+        ctx.fill();
+      }
+
+      // Soft glow behind every node
+      const glow = ctx.createRadialGradient(node.x, node.y, r * 0.2, node.x, node.y, r * 1.8);
+      glow.addColorStop(0, node.factionColor + '44');
+      glow.addColorStop(0.6, node.factionColor + '0c');
+      glow.addColorStop(1, 'transparent');
+      ctx.beginPath();
+      ctx.arc(node.x, node.y, r * 1.8, 0, Math.PI * 2);
+      ctx.fillStyle = glow;
+      ctx.fill();
+
+      // Core orb
+      const orbGrad = ctx.createRadialGradient(node.x - r * 0.2, node.y - r * 0.2, r * 0.1, node.x, node.y, r);
+      orbGrad.addColorStop(0, lightenColor(node.factionColor, 60));
+      orbGrad.addColorStop(0.5, node.factionColor);
+      orbGrad.addColorStop(1, darkenColor(node.factionColor, 40));
+      ctx.beginPath();
+      ctx.arc(node.x, node.y, r, 0, Math.PI * 2);
+      ctx.fillStyle = orbGrad;
+      ctx.fill();
+
+      // Specular highlight
+      ctx.beginPath();
+      ctx.arc(node.x - r * 0.25, node.y - r * 0.25, r * 0.35, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.2)';
+      ctx.fill();
+
+      ctx.restore();
+
+      // Label for selected or hovered
+      if ((isSelected || isHovered) && transform.k > 0.3) {
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.font = `${Math.max(10, 11 / transform.k)}px -apple-system, 'Inter', sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillStyle = 'rgba(255,255,255,0.85)';
+        ctx.fillText(node.name, node.x, node.y + r + 6 / transform.k);
+        ctx.restore();
+      }
+      // Labels when zoomed in enough
+      else if (transform.k > 0.8) {
+        ctx.save();
+        ctx.globalAlpha = alpha * 0.6;
+        const fontSize = Math.max(8, Math.min(11, 10 / transform.k));
+        ctx.font = `${fontSize}px -apple-system, 'Inter', sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillStyle = 'rgba(210,205,195,0.7)';
+        ctx.fillText(node.name, node.x, node.y + r + 4 / transform.k);
+        ctx.restore();
+      }
+    }
+
+    ctx.restore();
+  }
+
+  // ── Color Helpers ──
+  function lightenColor(hex, amount) {
+    const rgb = hexToRgb(hex);
+    if (!rgb) return hex;
+    return `rgb(${Math.min(255, rgb.r + amount)},${Math.min(255, rgb.g + amount)},${Math.min(255, rgb.b + amount)})`;
+  }
+
+  function darkenColor(hex, amount) {
+    const rgb = hexToRgb(hex);
+    if (!rgb) return hex;
+    return `rgb(${Math.max(0, rgb.r - amount)},${Math.max(0, rgb.g - amount)},${Math.max(0, rgb.b - amount)})`;
+  }
+
+  function hexToRgb(hex) {
+    hex = hex.replace('#', '');
+    if (hex.length === 3) hex = hex[0]+hex[0]+hex[1]+hex[1]+hex[2]+hex[2];
+    const num = parseInt(hex, 16);
+    if (isNaN(num)) return null;
+    return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255 };
+  }
+
+  // ── Initialize ──
+  function init() {
+    const tl = ZZ_TIMELINE[currentTime];
+    timeLabel.textContent = tl.year;
+    eraLabel.textContent = `${tl.label} (${tl.year})`;
+    slider.value = currentTime;
+    updateDimPills();
+    updateTimeTicks();
+    rebuildGraph();
+    render();
+  }
+
+  init();
+
+})();
+</script>
+</body>
+</html>

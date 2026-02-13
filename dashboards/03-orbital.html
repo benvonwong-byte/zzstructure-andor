@@ -1,0 +1,901 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Orbital Explorer · ZZStructure</title>
+<style>
+/* ═══════════════════════════════════════════════════════
+   BASE RESET & VARIABLES
+   ═══════════════════════════════════════════════════════ */
+:root {
+  --bg: #0a0b16;
+  --bg-card: rgba(14,16,30,0.92);
+  --border: rgba(255,255,255,0.08);
+  --text: #e2dfd8;
+  --dim: #6a6f80;
+  --gold: #f0c040;
+  --blue: #4a9eff;
+  --ring1-radius: 0.22;
+  --ring2-radius: 0.38;
+  --ring3-radius: 0.52;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+html, body { width:100%; height:100%; overflow:hidden; }
+body {
+  font-family: 'SF Pro Display',-apple-system,'Inter','Segoe UI',sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ═══════════════════════════════════════════════════════
+   TOP BAR
+   ═══════════════════════════════════════════════════════ */
+#top-bar {
+  position: fixed; top:0; left:0; right:0; z-index:100;
+  display: flex; align-items:center; justify-content:space-between;
+  padding: 12px 20px;
+  background: linear-gradient(180deg, rgba(10,11,22,0.95) 0%, rgba(10,11,22,0) 100%);
+  pointer-events: none;
+}
+#top-bar > * { pointer-events: auto; }
+#top-bar .back {
+  color: var(--dim); text-decoration:none; font-size:13px;
+  letter-spacing:1px; transition: color 0.2s;
+}
+#top-bar .back:hover { color: var(--text); }
+#top-bar .title {
+  font-size:14px; font-weight:600; letter-spacing:2px;
+  color: var(--gold); text-align:center;
+}
+#top-bar .title span { color: var(--text); font-weight:300; }
+
+/* ═══════════════════════════════════════════════════════
+   DIMENSION TOGGLES
+   ═══════════════════════════════════════════════════════ */
+#dim-toggles {
+  position:fixed; top:48px; left:0; right:0; z-index:90;
+  display:flex; justify-content:center; gap:6px;
+  padding:6px 12px;
+}
+.dim-btn {
+  background: rgba(255,255,255,0.04);
+  border:1px solid var(--border);
+  border-radius:14px;
+  padding:4px 12px;
+  font-size:11px;
+  letter-spacing:0.5px;
+  cursor:pointer;
+  transition: all 0.2s;
+  color: var(--dim);
+  user-select:none;
+}
+.dim-btn.active {
+  background: rgba(255,255,255,0.08);
+  border-color: rgba(255,255,255,0.2);
+}
+.dim-btn .dot {
+  display:inline-block; width:7px; height:7px; border-radius:50%;
+  margin-right:5px; vertical-align:middle; opacity:0.3;
+  transition: opacity 0.2s;
+}
+.dim-btn.active .dot { opacity:1; }
+.dim-btn:hover { border-color: rgba(255,255,255,0.15); }
+.dim-btn .key {
+  font-size:9px; color:rgba(255,255,255,0.2); margin-left:4px;
+  font-weight:600;
+}
+
+/* ═══════════════════════════════════════════════════════
+   SVG AREA
+   ═══════════════════════════════════════════════════════ */
+#orbital-svg {
+  position:fixed; top:0; left:0; width:100%; height:100%;
+  z-index:1;
+}
+
+/* ═══════════════════════════════════════════════════════
+   INFO PANEL (right side)
+   ═══════════════════════════════════════════════════════ */
+#info-panel {
+  position:fixed; top:90px; right:16px; z-index:80;
+  width:220px;
+  background: var(--bg-card);
+  border:1px solid var(--border);
+  border-radius:10px;
+  padding:16px;
+  backdrop-filter: blur(12px);
+  transition: opacity 0.3s;
+  opacity:0;
+  pointer-events:none;
+}
+#info-panel.visible { opacity:1; pointer-events:auto; }
+#info-panel .cell-name {
+  font-size:15px; font-weight:600; margin-bottom:2px;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+#info-panel .cell-subtitle {
+  font-size:11px; color:var(--dim); margin-bottom:10px;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+#info-panel .info-row {
+  display:flex; justify-content:space-between; align-items:center;
+  font-size:11px; padding:3px 0;
+}
+#info-panel .info-label { color:var(--dim); }
+#info-panel .info-value { color:var(--text); font-weight:500; }
+#info-panel .faction-dot {
+  display:inline-block; width:8px; height:8px; border-radius:50%;
+  margin-right:4px; vertical-align:middle;
+}
+#info-panel .dim-links { margin-top:10px; }
+#info-panel .dim-link-row {
+  font-size:10px; color:var(--dim); padding:2px 0;
+  display:flex; align-items:center; gap:4px;
+}
+#info-panel .dim-link-row .dim-color {
+  width:6px; height:6px; border-radius:50%; flex-shrink:0;
+}
+#info-panel .dim-link-names { color:var(--text); }
+
+/* ═══════════════════════════════════════════════════════
+   LEGEND PANEL (bottom-left, ring legend)
+   ═══════════════════════════════════════════════════════ */
+#ring-legend {
+  position:fixed; bottom:72px; left:16px; z-index:80;
+  font-size:10px; color:var(--dim); letter-spacing:0.5px;
+  line-height:1.8;
+}
+#ring-legend .legend-dot {
+  display:inline-block; width:8px; height:8px; border-radius:50%;
+  margin-right:5px; vertical-align:middle;
+}
+
+/* ═══════════════════════════════════════════════════════
+   BOTTOM BAR — TIMELINE SLIDER
+   ═══════════════════════════════════════════════════════ */
+#bottom-bar {
+  position:fixed; bottom:0; left:0; right:0; z-index:100;
+  padding:10px 20px 14px;
+  background: linear-gradient(0deg, rgba(10,11,22,0.95) 0%, rgba(10,11,22,0) 100%);
+  display:flex; flex-direction:column; align-items:center; gap:6px;
+}
+#time-label {
+  font-size:12px; color:var(--gold); letter-spacing:1px; font-weight:500;
+}
+#time-year {
+  font-size:10px; color:var(--dim); letter-spacing:0.5px; margin-top:-2px;
+}
+#timeline-row {
+  display:flex; align-items:center; gap:10px; width:100%; max-width:700px;
+}
+#play-btn {
+  background:none; border:1px solid var(--border); border-radius:50%;
+  width:28px; height:28px; cursor:pointer; color:var(--dim);
+  display:flex; align-items:center; justify-content:center;
+  font-size:12px; transition: all 0.2s; flex-shrink:0;
+}
+#play-btn:hover { border-color:rgba(255,255,255,0.2); color:var(--text); }
+#time-slider {
+  -webkit-appearance:none; appearance:none;
+  flex:1; height:3px; background:rgba(255,255,255,0.1);
+  border-radius:2px; outline:none; cursor:pointer;
+}
+#time-slider::-webkit-slider-thumb {
+  -webkit-appearance:none; width:14px; height:14px;
+  border-radius:50%; background:var(--gold); cursor:pointer;
+  border:2px solid var(--bg);
+  box-shadow: 0 0 8px rgba(240,192,64,0.4);
+}
+#time-slider::-moz-range-thumb {
+  width:14px; height:14px; border-radius:50%;
+  background:var(--gold); cursor:pointer; border:2px solid var(--bg);
+}
+#keyboard-hint {
+  font-size:9px; color:rgba(255,255,255,0.15); letter-spacing:0.5px;
+  text-align:center;
+}
+
+/* ═══════════════════════════════════════════════════════
+   PULSE ANIMATION for center node
+   ═══════════════════════════════════════════════════════ */
+@keyframes pulse-ring {
+  0%   { transform: scale(1); opacity: 0.6; }
+  100% { transform: scale(1.7); opacity: 0; }
+}
+.center-pulse {
+  animation: pulse-ring 2s ease-out infinite;
+  transform-origin: center;
+  pointer-events:none;
+  transform-box: fill-box;
+}
+
+/* ═══════════════════════════════════════════════════════
+   NODE HOVER CURSOR
+   ═══════════════════════════════════════════════════════ */
+.orbital-node { cursor:pointer; }
+.orbital-node:hover .node-circle { filter: brightness(1.3); }
+
+/* ═══════════════════════════════════════════════════════
+   HIGHLIGHTED (Tab navigation) ring
+   ═══════════════════════════════════════════════════════ */
+.node-highlight-ring {
+  fill:none; stroke:var(--gold); stroke-width:2;
+  stroke-dasharray:4,3; opacity:0;
+  pointer-events:none;
+}
+.node-highlight-ring.visible {
+  opacity:1;
+}
+</style>
+</head>
+<body>
+
+<!-- ─── TOP BAR ─── -->
+<div id="top-bar">
+  <a class="back" href="../index.html">&larr; INDEX</a>
+  <div class="title">ZZ<span>Structure</span> &middot; Orbital Explorer</div>
+  <div style="width:60px;"></div>
+</div>
+
+<!-- ─── DIMENSION TOGGLES ─── -->
+<div id="dim-toggles"></div>
+
+<!-- ─── SVG ─── -->
+<svg id="orbital-svg"></svg>
+
+<!-- ─── INFO PANEL ─── -->
+<div id="info-panel">
+  <div class="cell-name" id="info-name">—</div>
+  <div class="cell-subtitle" id="info-subtitle"></div>
+  <div class="info-row">
+    <span class="info-label">Location</span>
+    <span class="info-value" id="info-location">—</span>
+  </div>
+  <div class="info-row">
+    <span class="info-label">Faction</span>
+    <span class="info-value" id="info-faction">—</span>
+  </div>
+  <div class="info-row">
+    <span class="info-label">Ring</span>
+    <span class="info-value" id="info-ring">—</span>
+  </div>
+  <div class="dim-links" id="info-dims"></div>
+</div>
+
+<!-- ─── RING LEGEND ─── -->
+<div id="ring-legend">
+  <div><span class="legend-dot" style="background:#fff;"></span> Center &mdash; Focus cell</div>
+  <div><span class="legend-dot" style="background:rgba(255,255,255,0.7);"></span> Ring 1 &mdash; Direct neighbors</div>
+  <div><span class="legend-dot" style="background:rgba(255,255,255,0.4);"></span> Ring 2 &mdash; 2-hop neighbors</div>
+  <div><span class="legend-dot" style="background:rgba(255,255,255,0.15);"></span> Ring 3 &mdash; Other active cells</div>
+</div>
+
+<!-- ─── BOTTOM BAR ─── -->
+<div id="bottom-bar">
+  <div id="time-label">—</div>
+  <div id="time-year"></div>
+  <div id="timeline-row">
+    <button id="play-btn" title="Play / Pause (Space)">&#9654;</button>
+    <input id="time-slider" type="range" min="0" max="14" value="5" step="1">
+  </div>
+  <div id="keyboard-hint">
+    &larr;/&rarr; time &nbsp;&middot;&nbsp; Space play &nbsp;&middot;&nbsp; 1-6 dims &nbsp;&middot;&nbsp; Tab cycle Ring 1 &nbsp;&middot;&nbsp; Enter recenter &nbsp;&middot;&nbsp; Esc index
+  </div>
+</div>
+
+<!-- ─── SCRIPTS ─── -->
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<script src="../shared/data.js"></script>
+<script src="../shared/zzengine.js"></script>
+<script>
+/* ═══════════════════════════════════════════════════════
+   ORBITAL EXPLORER — Main Application
+   ═══════════════════════════════════════════════════════ */
+(function() {
+  'use strict';
+
+  // ── Initialize ZZStructure ──
+  const zz = createZZ();
+
+  // ── State ──
+  let currentTime = 5;
+  let focusCellId = 'cassian';
+  let activeDims = new Set(ZZ_DIMENSIONS.map(d => d.id));
+  let playing = false;
+  let playTimer = null;
+  let tabIndex = -1; // index into ring1 for Tab navigation
+  let ring1Ids = [];  // ordered ring1 cell ids
+
+  // Dimension color lookup
+  const dimColorMap = {};
+  ZZ_DIMENSIONS.forEach(d => { dimColorMap[d.id] = d.color; });
+
+  // ── DOM refs ──
+  const svg = d3.select('#orbital-svg');
+  const slider = document.getElementById('time-slider');
+  const playBtn = document.getElementById('play-btn');
+
+  // ── SVG groups (layered bottom to top) ──
+  const gRings   = svg.append('g').attr('class','layer-rings');
+  const gEdges   = svg.append('g').attr('class','layer-edges');
+  const gNodes   = svg.append('g').attr('class','layer-nodes');
+  const gLabels  = svg.append('g').attr('class','layer-labels');
+
+  // ── Build dimension toggle buttons ──
+  const toggleContainer = document.getElementById('dim-toggles');
+  ZZ_DIMENSIONS.forEach((d, i) => {
+    const btn = document.createElement('div');
+    btn.className = 'dim-btn active';
+    btn.dataset.dim = d.id;
+    btn.innerHTML = `<span class="dot" style="background:${d.color};"></span>${d.label}<span class="key">${i+1}</span>`;
+    btn.addEventListener('click', () => toggleDimension(d.id));
+    toggleContainer.appendChild(btn);
+  });
+
+  // ═══════════════════════════════════════════════════════
+  //  CORE: Compute orbital layout
+  // ═══════════════════════════════════════════════════════
+
+  function computeLayout() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const cx = w / 2;
+    const cy = h / 2;
+    const baseR = Math.min(w, h) * 0.45;
+
+    const r1 = baseR * parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ring1-radius') || 0.22);
+    const r2 = baseR * parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ring2-radius') || 0.38);
+    const r3 = baseR * parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ring3-radius') || 0.52);
+
+    const activeCells = zz.getActiveCells(currentTime);
+    const activeIds = new Set(activeCells.map(c => c.id));
+    const cellMap = {};
+    activeCells.forEach(c => { cellMap[c.id] = c; });
+
+    // If focus cell is not active, pick the first active cell
+    if (!activeIds.has(focusCellId)) {
+      focusCellId = activeCells.length ? activeCells[0].id : null;
+    }
+    if (!focusCellId) return { nodes: [], edges: [], cx, cy, r1, r2, r3 };
+
+    // Ring 1: direct neighbors
+    const connected1 = zz.getConnected(focusCellId, currentTime, activeDims);
+    const ring1Set = new Set();
+    connected1.forEach(id => { if (activeIds.has(id)) ring1Set.add(id); });
+    ring1Set.delete(focusCellId);
+
+    // Ring 2: neighbors of ring 1, excluding center and ring 1
+    const ring2Set = new Set();
+    ring1Set.forEach(r1id => {
+      const conn2 = zz.getConnected(r1id, currentTime, activeDims);
+      conn2.forEach(id => {
+        if (activeIds.has(id) && id !== focusCellId && !ring1Set.has(id)) {
+          ring2Set.add(id);
+        }
+      });
+    });
+
+    // Ring 3: everything else
+    const ring3Set = new Set();
+    activeIds.forEach(id => {
+      if (id !== focusCellId && !ring1Set.has(id) && !ring2Set.has(id)) {
+        ring3Set.add(id);
+      }
+    });
+
+    // Save ring1 order for Tab navigation
+    ring1Ids = [...ring1Set];
+
+    // Position nodes
+    const nodes = [];
+    const posMap = {};
+
+    // Center node
+    const centerCell = cellMap[focusCellId];
+    if (centerCell) {
+      const n = { ...centerCell, x: cx, y: cy, ring: 0, radius: 20, opacity: 1 };
+      nodes.push(n);
+      posMap[focusCellId] = n;
+    }
+
+    // Ring 1
+    const r1arr = [...ring1Set];
+    r1arr.forEach((id, i) => {
+      const angle = (2 * Math.PI * i / r1arr.length) - Math.PI / 2;
+      const cell = cellMap[id];
+      if (!cell) return;
+      const n = {
+        ...cell,
+        x: cx + r1 * Math.cos(angle),
+        y: cy + r1 * Math.sin(angle),
+        ring: 1,
+        radius: 12,
+        opacity: 0.85,
+        angle: angle
+      };
+      nodes.push(n);
+      posMap[id] = n;
+    });
+
+    // Ring 2
+    const r2arr = [...ring2Set];
+    r2arr.forEach((id, i) => {
+      const angle = (2 * Math.PI * i / r2arr.length) - Math.PI / 2;
+      const cell = cellMap[id];
+      if (!cell) return;
+      const n = {
+        ...cell,
+        x: cx + r2 * Math.cos(angle),
+        y: cy + r2 * Math.sin(angle),
+        ring: 2,
+        radius: 8,
+        opacity: 0.5,
+        angle: angle
+      };
+      nodes.push(n);
+      posMap[id] = n;
+    });
+
+    // Ring 3
+    const r3arr = [...ring3Set];
+    r3arr.forEach((id, i) => {
+      const angle = (2 * Math.PI * i / r3arr.length) - Math.PI / 2;
+      const cell = cellMap[id];
+      if (!cell) return;
+      const n = {
+        ...cell,
+        x: cx + r3 * Math.cos(angle),
+        y: cy + r3 * Math.sin(angle),
+        ring: 3,
+        radius: 4,
+        opacity: 0.2,
+        angle: angle
+      };
+      nodes.push(n);
+      posMap[id] = n;
+    });
+
+    // Edges
+    const activeLinks = zz.getActiveLinks(currentTime, activeDims);
+    const edges = [];
+    activeLinks.forEach(link => {
+      const s = posMap[link.source];
+      const t = posMap[link.target];
+      if (s && t) {
+        edges.push({
+          source: link.source,
+          target: link.target,
+          dimension: link.dimension,
+          sx: s.x, sy: s.y,
+          tx: t.x, ty: t.y,
+          color: dimColorMap[link.dimension] || '#555',
+          // edges touching center are more prominent
+          opacity: (link.source === focusCellId || link.target === focusCellId) ? 0.7 : 0.25
+        });
+      }
+    });
+
+    return { nodes, edges, cx, cy, r1, r2, r3, posMap };
+  }
+
+  // ═══════════════════════════════════════════════════════
+  //  RENDER
+  // ═══════════════════════════════════════════════════════
+
+  function render(animate) {
+    const dur = animate ? 600 : 0;
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+
+    svg.attr('width', w).attr('height', h);
+
+    const layout = computeLayout();
+    const { nodes, edges, cx, cy, r1, r2, r3 } = layout;
+
+    // ── Ring guides ──
+    const ringData = [r1, r2, r3];
+    const ringGuides = gRings.selectAll('circle.ring-guide').data(ringData);
+    ringGuides.enter()
+      .append('circle').attr('class','ring-guide')
+      .attr('fill','none')
+      .attr('stroke','rgba(255,255,255,0.04)')
+      .attr('stroke-width', 1)
+      .merge(ringGuides)
+      .transition().duration(dur)
+      .attr('cx', cx).attr('cy', cy)
+      .attr('r', d => d);
+    ringGuides.exit().remove();
+
+    // ── Edges (curved bezier) ──
+    const edgeSel = gEdges.selectAll('path.orbital-edge')
+      .data(edges, d => d.source + '-' + d.target + '-' + d.dimension);
+
+    edgeSel.exit()
+      .transition().duration(dur)
+      .attr('opacity', 0)
+      .remove();
+
+    const edgeEnter = edgeSel.enter()
+      .append('path')
+      .attr('class','orbital-edge')
+      .attr('fill','none')
+      .attr('stroke-width', 1.5)
+      .attr('opacity', 0);
+
+    edgeEnter.merge(edgeSel)
+      .transition().duration(dur)
+      .attr('d', d => {
+        const dx = d.tx - d.sx;
+        const dy = d.ty - d.sy;
+        const dist = Math.sqrt(dx*dx + dy*dy);
+        if (dist < 1) return `M${d.sx},${d.sy} L${d.tx},${d.ty}`;
+        // Curve offset perpendicular to the line
+        const offset = Math.min(dist * 0.25, 60);
+        const mx = (d.sx + d.tx) / 2 - (dy / dist) * offset;
+        const my = (d.sy + d.ty) / 2 + (dx / dist) * offset;
+        return `M${d.sx},${d.sy} Q${mx},${my} ${d.tx},${d.ty}`;
+      })
+      .attr('stroke', d => d.color)
+      .attr('opacity', d => d.opacity);
+
+    // ── Nodes ──
+    const nodeSel = gNodes.selectAll('g.orbital-node')
+      .data(nodes, d => d.id);
+
+    nodeSel.exit()
+      .transition().duration(dur)
+      .attr('opacity', 0)
+      .remove();
+
+    const nodeEnter = nodeSel.enter()
+      .append('g')
+      .attr('class','orbital-node')
+      .attr('opacity', 0)
+      .on('click', function(event, d) {
+        if (d.id !== focusCellId) {
+          recenter(d.id);
+        }
+      })
+      .on('mouseenter', function(event, d) {
+        showInfo(d);
+      });
+
+    // Pulse ring for center (only on enter)
+    nodeEnter.each(function(d) {
+      if (d.ring === 0) {
+        d3.select(this).append('circle')
+          .attr('class','center-pulse')
+          .attr('fill','none')
+          .attr('stroke', d.factionColor)
+          .attr('stroke-width', 1.5)
+          .attr('r', 24)
+          .attr('opacity', 0.5);
+      }
+    });
+
+    // Node circle
+    nodeEnter.append('circle')
+      .attr('class','node-circle')
+      .attr('stroke-width', 1.5);
+
+    // Highlight ring for Tab navigation
+    nodeEnter.append('circle')
+      .attr('class','node-highlight-ring')
+      .attr('r', d => d.radius + 6);
+
+    const nodeMerged = nodeEnter.merge(nodeSel);
+
+    // Update positions
+    nodeMerged.transition().duration(dur)
+      .attr('transform', d => `translate(${d.x},${d.y})`)
+      .attr('opacity', d => d.opacity);
+
+    // Update node circles
+    nodeMerged.select('.node-circle')
+      .transition().duration(dur)
+      .attr('r', d => d.radius)
+      .attr('fill', d => {
+        if (d.ring === 0) return d.factionColor;
+        if (d.ring === 3) return 'rgba(255,255,255,0.15)';
+        return d.factionColor;
+      })
+      .attr('stroke', d => {
+        if (d.ring === 0) return 'rgba(255,255,255,0.5)';
+        if (d.ring === 1) return 'rgba(255,255,255,0.2)';
+        return 'rgba(255,255,255,0.08)';
+      })
+      .attr('fill-opacity', d => {
+        if (d.ring === 0) return 1;
+        if (d.ring === 1) return 0.75;
+        if (d.ring === 2) return 0.45;
+        return 0.2;
+      });
+
+    // Update pulse — remove for non-center, add for center
+    nodeMerged.select('.center-pulse').remove();
+    nodeMerged.filter(d => d.ring === 0).each(function(d) {
+      const g = d3.select(this);
+      // Add two pulse rings for a richer effect
+      g.insert('circle', '.node-circle')
+        .attr('class','center-pulse')
+        .attr('fill','none')
+        .attr('stroke', d.factionColor)
+        .attr('stroke-width', 1.5)
+        .attr('r', 24)
+        .attr('opacity', 0.5);
+      g.insert('circle', '.node-circle')
+        .attr('class','center-pulse')
+        .attr('fill','none')
+        .attr('stroke', d.factionColor)
+        .attr('stroke-width', 1)
+        .attr('r', 24)
+        .attr('opacity', 0.3)
+        .style('animation-delay', '1s');
+    });
+
+    // Update highlight ring for Tab
+    nodeMerged.select('.node-highlight-ring')
+      .attr('r', d => d.radius + 6);
+
+    // ── Labels ──
+    const labelSel = gLabels.selectAll('text.orbital-label')
+      .data(nodes.filter(d => d.ring <= 2), d => d.id);
+
+    labelSel.exit()
+      .transition().duration(dur)
+      .attr('opacity', 0)
+      .remove();
+
+    const labelEnter = labelSel.enter()
+      .append('text')
+      .attr('class','orbital-label')
+      .attr('text-anchor','middle')
+      .attr('fill','var(--text)')
+      .attr('pointer-events','none')
+      .attr('opacity', 0);
+
+    labelEnter.merge(labelSel)
+      .transition().duration(dur)
+      .attr('x', d => d.x)
+      .attr('y', d => d.y + d.radius + 14)
+      .attr('font-size', d => {
+        if (d.ring === 0) return '13px';
+        if (d.ring === 1) return '10px';
+        return '9px';
+      })
+      .attr('font-weight', d => d.ring === 0 ? 600 : 400)
+      .attr('opacity', d => {
+        if (d.ring === 0) return 1;
+        if (d.ring === 1) return 0.7;
+        return 0.35;
+      })
+      .text(d => d.name);
+
+    // Update Tab highlight visibility
+    updateTabHighlight();
+
+    // Update info panel for focused cell
+    if (focusCellId) {
+      const focusNode = nodes.find(n => n.id === focusCellId);
+      if (focusNode) showInfo(focusNode);
+    }
+
+    // Update timeline label
+    updateTimeLabel();
+  }
+
+  // ═══════════════════════════════════════════════════════
+  //  RECENTER — smooth animation to a new focus
+  // ═══════════════════════════════════════════════════════
+
+  function recenter(newId) {
+    focusCellId = newId;
+    tabIndex = -1;
+    render(true);
+  }
+
+  // ═══════════════════════════════════════════════════════
+  //  TAB HIGHLIGHT
+  // ═══════════════════════════════════════════════════════
+
+  function updateTabHighlight() {
+    gNodes.selectAll('.node-highlight-ring')
+      .classed('visible', function(d) {
+        if (tabIndex < 0 || tabIndex >= ring1Ids.length) return false;
+        return d.id === ring1Ids[tabIndex];
+      });
+  }
+
+  // ═══════════════════════════════════════════════════════
+  //  INFO PANEL
+  // ═══════════════════════════════════════════════════════
+
+  function showInfo(cellData) {
+    const panel = document.getElementById('info-panel');
+    panel.classList.add('visible');
+
+    document.getElementById('info-name').textContent = cellData.name;
+    document.getElementById('info-subtitle').textContent = cellData.subtitle || '';
+    document.getElementById('info-location').textContent = cellData.locationName || '—';
+
+    const factionLabel = ZZ_FACTION_LABELS[cellData.faction] || cellData.faction || '—';
+    document.getElementById('info-faction').innerHTML =
+      `<span class="faction-dot" style="background:${cellData.factionColor}"></span>${factionLabel}`;
+
+    const ringLabels = ['Center', 'Ring 1', 'Ring 2', 'Ring 3'];
+    document.getElementById('info-ring').textContent = ringLabels[cellData.ring] || '—';
+
+    // Dimension links
+    const dimLinksDiv = document.getElementById('info-dims');
+    dimLinksDiv.innerHTML = '';
+    const allDimLinks = zz.getAllDimensionLinks(cellData.id, currentTime);
+    for (const dimId in allDimLinks) {
+      const { posward, negward } = allDimLinks[dimId];
+      if (!posward && !negward) continue;
+      if (!activeDims.has(dimId)) continue;
+      const dim = zz.dimensions.get(dimId);
+      const names = [];
+      if (negward) {
+        const nc = zz.cells.get(negward);
+        if (nc) names.push('← ' + nc.name);
+      }
+      if (posward) {
+        const pc = zz.cells.get(posward);
+        if (pc) names.push(pc.name + ' →');
+      }
+      const row = document.createElement('div');
+      row.className = 'dim-link-row';
+      row.innerHTML = `<span class="dim-color" style="background:${dim.color}"></span>` +
+        `<span style="color:${dim.color};font-weight:500;">${dim.label}:</span> ` +
+        `<span class="dim-link-names">${names.join(' · ')}</span>`;
+      dimLinksDiv.appendChild(row);
+    }
+  }
+
+  // ═══════════════════════════════════════════════════════
+  //  DIMENSION TOGGLES
+  // ═══════════════════════════════════════════════════════
+
+  function toggleDimension(dimId) {
+    if (activeDims.has(dimId)) {
+      // Don't allow turning off all dims
+      if (activeDims.size <= 1) return;
+      activeDims.delete(dimId);
+    } else {
+      activeDims.add(dimId);
+    }
+    updateDimButtons();
+    zz.clearCache();
+    tabIndex = -1;
+    render(true);
+  }
+
+  function updateDimButtons() {
+    document.querySelectorAll('.dim-btn').forEach(btn => {
+      btn.classList.toggle('active', activeDims.has(btn.dataset.dim));
+    });
+  }
+
+  // ═══════════════════════════════════════════════════════
+  //  TIMELINE
+  // ═══════════════════════════════════════════════════════
+
+  function updateTimeLabel() {
+    const tl = ZZ_TIMELINE[currentTime];
+    document.getElementById('time-label').textContent = tl ? tl.label : '—';
+    document.getElementById('time-year').textContent = tl ? tl.year : '';
+    slider.value = currentTime;
+  }
+
+  function setTime(t) {
+    t = Math.max(0, Math.min(14, t));
+    if (t === currentTime) return;
+    currentTime = t;
+    zz.clearCache();
+    tabIndex = -1;
+    render(true);
+  }
+
+  slider.addEventListener('input', () => setTime(parseInt(slider.value)));
+
+  // Play / Pause
+  function togglePlay() {
+    playing = !playing;
+    playBtn.innerHTML = playing ? '&#9646;&#9646;' : '&#9654;';
+    if (playing) {
+      playTimer = setInterval(() => {
+        let next = currentTime + 1;
+        if (next > 14) { next = 0; }
+        setTime(next);
+      }, 1800);
+    } else {
+      clearInterval(playTimer);
+      playTimer = null;
+    }
+  }
+  playBtn.addEventListener('click', togglePlay);
+
+  // ═══════════════════════════════════════════════════════
+  //  KEYBOARD
+  // ═══════════════════════════════════════════════════════
+
+  document.addEventListener('keydown', (e) => {
+    // Don't capture if user is typing in an input
+    if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
+
+    switch(e.key) {
+      case 'ArrowLeft':
+        e.preventDefault();
+        setTime(currentTime - 1);
+        break;
+      case 'ArrowRight':
+        e.preventDefault();
+        setTime(currentTime + 1);
+        break;
+      case ' ':
+        e.preventDefault();
+        togglePlay();
+        break;
+      case '1': case '2': case '3': case '4': case '5': case '6':
+        e.preventDefault();
+        toggleDimension(ZZ_DIMENSIONS[parseInt(e.key) - 1].id);
+        break;
+      case 'Tab':
+        e.preventDefault();
+        if (ring1Ids.length === 0) break;
+        if (e.shiftKey) {
+          tabIndex = tabIndex <= 0 ? ring1Ids.length - 1 : tabIndex - 1;
+        } else {
+          tabIndex = (tabIndex + 1) % ring1Ids.length;
+        }
+        updateTabHighlight();
+        // Show info for highlighted node
+        const hlId = ring1Ids[tabIndex];
+        const activeCells = zz.getActiveCells(currentTime);
+        const hlCell = activeCells.find(c => c.id === hlId);
+        if (hlCell) {
+          // Find the rendered node to get ring info
+          const nodes = gNodes.selectAll('g.orbital-node').data();
+          const hlNode = nodes.find(n => n.id === hlId);
+          if (hlNode) showInfo(hlNode);
+        }
+        break;
+      case 'Enter':
+        e.preventDefault();
+        if (tabIndex >= 0 && tabIndex < ring1Ids.length) {
+          recenter(ring1Ids[tabIndex]);
+        }
+        break;
+      case 'Escape':
+        e.preventDefault();
+        window.location.href = '../index.html';
+        break;
+    }
+  });
+
+  // ═══════════════════════════════════════════════════════
+  //  RESIZE
+  // ═══════════════════════════════════════════════════════
+
+  const onResize = zzDebounce(() => render(false), 150);
+  window.addEventListener('resize', onResize);
+
+  // ═══════════════════════════════════════════════════════
+  //  INITIAL RENDER
+  // ═══════════════════════════════════════════════════════
+
+  // Pick a good starting focus: Cassian at time 5
+  currentTime = 5;
+  focusCellId = 'cassian';
+  slider.value = currentTime;
+  render(false);
+
+  // Fade in with a slight delay
+  setTimeout(() => render(true), 100);
+
+})();
+</script>
+</body>
+</html>

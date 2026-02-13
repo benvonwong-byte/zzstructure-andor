@@ -1,0 +1,1008 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ZZStructure #10: Adjacency Matrix</title>
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  background: #0a0b14;
+  color: #c8cad0;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-size: 13px;
+  line-height: 1.4;
+  height: 100vh;
+  width: 100vw;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  user-select: none;
+}
+
+/* ── Top Bar ── */
+#topbar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 20px;
+  background: #0d0e1a;
+  border-bottom: 1px solid #1a1c2e;
+  flex-shrink: 0;
+  min-height: 48px;
+  flex-wrap: wrap;
+}
+
+#back-link {
+  color: #555;
+  text-decoration: none;
+  font-size: 12px;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+}
+#back-link:hover { color: #aaa; }
+
+#title {
+  font-size: 16px;
+  font-weight: 700;
+  color: #e0e2ea;
+  letter-spacing: 0.3px;
+  white-space: nowrap;
+}
+
+#era-label {
+  font-size: 12px;
+  color: #666;
+  margin-left: -8px;
+  white-space: nowrap;
+}
+
+.spacer { flex: 1; }
+
+/* Sort selector */
+#sort-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: #777;
+  white-space: nowrap;
+}
+#sort-group label { text-transform: uppercase; letter-spacing: 0.8px; }
+#sort-select {
+  background: #12132a;
+  color: #c8cad0;
+  border: 1px solid #2a2d45;
+  border-radius: 4px;
+  padding: 3px 8px;
+  font-size: 11px;
+  cursor: pointer;
+  outline: none;
+}
+#sort-select:hover { border-color: #444; }
+
+/* Dimension toggles */
+#dim-toggles {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+.dim-toggle {
+  padding: 3px 10px;
+  border-radius: 3px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: opacity 0.15s, border-color 0.15s;
+  letter-spacing: 0.3px;
+}
+.dim-toggle.off {
+  opacity: 0.25;
+}
+.dim-toggle:hover {
+  opacity: 1;
+  border-color: rgba(255,255,255,0.15);
+}
+
+/* ── Matrix Container ── */
+#matrix-area {
+  flex: 1;
+  display: flex;
+  overflow: auto;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 20px;
+  position: relative;
+}
+
+#matrix-area::-webkit-scrollbar { width: 8px; height: 8px; }
+#matrix-area::-webkit-scrollbar-track { background: #0a0b14; }
+#matrix-area::-webkit-scrollbar-thumb { background: #1e2038; border-radius: 4px; }
+#matrix-area::-webkit-scrollbar-thumb:hover { background: #2a2d50; }
+
+#matrix-svg {
+  display: block;
+}
+
+/* ── Info Panel (right sidebar) ── */
+#info-panel {
+  position: fixed;
+  right: 16px;
+  top: 60px;
+  width: 240px;
+  background: #0f1028;
+  border: 1px solid #1e2040;
+  border-radius: 6px;
+  padding: 14px;
+  font-size: 12px;
+  z-index: 100;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+#info-panel.visible {
+  opacity: 1;
+}
+#info-panel .info-title {
+  font-weight: 700;
+  font-size: 13px;
+  color: #e0e2ea;
+  margin-bottom: 8px;
+}
+#info-panel .info-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+  color: #999;
+}
+#info-panel .info-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+#info-panel .info-dim-label {
+  color: #ccc;
+}
+#info-panel .info-none {
+  color: #555;
+  font-style: italic;
+}
+#info-panel .info-char {
+  color: #aaa;
+  margin-bottom: 2px;
+}
+
+/* ── Bottom Bar (Timeline) ── */
+#bottombar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 20px;
+  background: #0d0e1a;
+  border-top: 1px solid #1a1c2e;
+  flex-shrink: 0;
+  min-height: 44px;
+}
+
+#play-btn {
+  width: 32px;
+  height: 32px;
+  background: #1a1c35;
+  border: 1px solid #2a2d50;
+  border-radius: 50%;
+  color: #c8cad0;
+  font-size: 14px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s;
+}
+#play-btn:hover { background: #252850; }
+
+#timeline-container {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+#timeline-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  background: #1a1c35;
+  border-radius: 3px;
+  outline: none;
+  cursor: pointer;
+}
+#timeline-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  background: #4a5090;
+  border-radius: 50%;
+  border: 2px solid #6a70b0;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+#timeline-slider::-webkit-slider-thumb:hover {
+  background: #5a60b0;
+}
+
+#timeline-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 9px;
+  color: #444;
+  padding: 0 2px;
+}
+
+#time-display {
+  font-size: 11px;
+  color: #888;
+  white-space: nowrap;
+  min-width: 140px;
+  text-align: right;
+}
+
+/* Keyboard hint */
+#kbd-hint {
+  font-size: 10px;
+  color: #333;
+  letter-spacing: 0.3px;
+}
+
+/* Matrix text styling */
+.matrix-label {
+  font-family: 'Inter', -apple-system, sans-serif;
+  font-size: 11px;
+  fill: #888;
+  cursor: pointer;
+}
+.matrix-label:hover {
+  fill: #ddd;
+}
+.matrix-label.selected {
+  fill: #fff;
+  font-weight: 700;
+}
+</style>
+</head>
+<body>
+
+<!-- Top Bar -->
+<div id="topbar">
+  <a href="../index.html" id="back-link">[ESC] INDEX</a>
+  <div id="title">Adjacency Matrix</div>
+  <div id="era-label"></div>
+  <div class="spacer"></div>
+  <div id="sort-group">
+    <label>Sort:</label>
+    <select id="sort-select">
+      <option value="faction">By Faction</option>
+      <option value="name">By Name</option>
+      <option value="connectivity">By Connectivity</option>
+    </select>
+  </div>
+  <div id="dim-toggles"></div>
+</div>
+
+<!-- Matrix Area -->
+<div id="matrix-area">
+  <svg id="matrix-svg"></svg>
+</div>
+
+<!-- Info Panel -->
+<div id="info-panel">
+  <div id="info-content"></div>
+</div>
+
+<!-- Bottom Bar -->
+<div id="bottombar">
+  <button id="play-btn" title="Play/Pause (Space)">&#9654;</button>
+  <div id="timeline-container">
+    <input type="range" id="timeline-slider" min="0" max="14" step="1" value="5">
+    <div id="timeline-labels"></div>
+  </div>
+  <div id="time-display"></div>
+  <div id="kbd-hint">1-6: dims | Tab: select | S: sort | Space: play</div>
+</div>
+
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<script src="../shared/data.js"></script>
+<script src="../shared/zzengine.js"></script>
+<script>
+(function() {
+  'use strict';
+
+  const zz = createZZ();
+
+  // ── State ──
+  let currentTime = 5;
+  let activeDims = new Set(ZZ_DIMENSIONS.map(d => d.id));
+  let sortMode = 'faction'; // faction | name | connectivity
+  let selectedCharId = null;
+  let hoveredRow = -1;
+  let hoveredCol = -1;
+  let hoveredCell = null; // {row, col}
+  let isPlaying = false;
+  let playTimer = null;
+  let selectedCharIndex = -1;
+
+  // ── Dimension Toggle Buttons ──
+  const dimTogglesEl = document.getElementById('dim-toggles');
+  ZZ_DIMENSIONS.forEach((dim, i) => {
+    const btn = document.createElement('div');
+    btn.className = 'dim-toggle';
+    btn.textContent = (i + 1) + ' ' + dim.label;
+    btn.style.background = dim.color + '22';
+    btn.style.color = dim.color;
+    btn.dataset.dimId = dim.id;
+    btn.addEventListener('click', () => toggleDimension(dim.id));
+    dimTogglesEl.appendChild(btn);
+  });
+
+  function updateDimToggleUI() {
+    dimTogglesEl.querySelectorAll('.dim-toggle').forEach(btn => {
+      const on = activeDims.has(btn.dataset.dimId);
+      btn.classList.toggle('off', !on);
+    });
+  }
+
+  function toggleDimension(dimId) {
+    if (activeDims.has(dimId)) {
+      if (activeDims.size > 1) activeDims.delete(dimId);
+    } else {
+      activeDims.add(dimId);
+    }
+    updateDimToggleUI();
+    renderMatrix();
+  }
+
+  // ── Timeline ──
+  const slider = document.getElementById('timeline-slider');
+  const timeDisplay = document.getElementById('time-display');
+  const eraLabel = document.getElementById('era-label');
+  const labelsEl = document.getElementById('timeline-labels');
+
+  // Build timeline tick labels
+  ZZ_TIMELINE.forEach(t => {
+    const span = document.createElement('span');
+    span.textContent = t.time;
+    span.title = t.label + ' (' + t.year + ')';
+    labelsEl.appendChild(span);
+  });
+
+  slider.addEventListener('input', () => {
+    currentTime = parseInt(slider.value);
+    updateTimeDisplay();
+    renderMatrix();
+  });
+
+  function updateTimeDisplay() {
+    const tl = ZZ_TIMELINE[currentTime];
+    timeDisplay.textContent = tl ? (tl.label + ' (' + tl.year + ')') : '';
+    eraLabel.textContent = tl ? tl.year : '';
+    slider.value = currentTime;
+  }
+
+  // ── Play / Pause ──
+  const playBtn = document.getElementById('play-btn');
+  playBtn.addEventListener('click', togglePlay);
+
+  function togglePlay() {
+    isPlaying = !isPlaying;
+    playBtn.innerHTML = isPlaying ? '&#9646;&#9646;' : '&#9654;';
+    if (isPlaying) {
+      playTimer = setInterval(() => {
+        currentTime++;
+        if (currentTime > 14) currentTime = 0;
+        updateTimeDisplay();
+        renderMatrix();
+      }, 1800);
+    } else {
+      clearInterval(playTimer);
+      playTimer = null;
+    }
+  }
+
+  // ── Sort select ──
+  const sortSelect = document.getElementById('sort-select');
+  sortSelect.addEventListener('change', () => {
+    sortMode = sortSelect.value;
+    renderMatrix();
+  });
+
+  function cycleSortMode() {
+    const modes = ['faction', 'name', 'connectivity'];
+    const idx = modes.indexOf(sortMode);
+    sortMode = modes[(idx + 1) % modes.length];
+    sortSelect.value = sortMode;
+    renderMatrix();
+  }
+
+  // ── Build connection map ──
+  function buildConnectionMap(cells, links) {
+    // Map of "idA|idB" (sorted) -> Set of dimensions
+    const map = new Map();
+    const cellIds = new Set(cells.map(c => c.id));
+
+    for (const link of links) {
+      if (!cellIds.has(link.source) || !cellIds.has(link.target)) continue;
+      const pair = [link.source, link.target].sort().join('|');
+      if (!map.has(pair)) map.set(pair, new Set());
+      map.get(pair).add(link.dimension);
+    }
+    return map;
+  }
+
+  function getPairKey(idA, idB) {
+    return [idA, idB].sort().join('|');
+  }
+
+  // ── Sort characters ──
+  function sortCharacters(cells, connectionMap) {
+    const sorted = [...cells];
+
+    if (sortMode === 'name') {
+      sorted.sort((a, b) => a.name.localeCompare(b.name));
+    } else if (sortMode === 'faction') {
+      sorted.sort((a, b) => {
+        const fa = a.faction || '';
+        const fb = b.faction || '';
+        if (fa !== fb) return fa.localeCompare(fb);
+        return a.name.localeCompare(b.name);
+      });
+    } else if (sortMode === 'connectivity') {
+      // Count connections per character
+      const counts = new Map();
+      for (const c of cells) counts.set(c.id, 0);
+      for (const [pair, dims] of connectionMap) {
+        const [a, b] = pair.split('|');
+        if (counts.has(a)) counts.set(a, counts.get(a) + dims.size);
+        if (counts.has(b)) counts.set(b, counts.get(b) + dims.size);
+      }
+      sorted.sort((a, b) => {
+        const ca = counts.get(a.id) || 0;
+        const cb = counts.get(b.id) || 0;
+        if (cb !== ca) return cb - ca;
+        return a.name.localeCompare(b.name);
+      });
+    }
+
+    return sorted;
+  }
+
+  // ── SVG rendering ──
+  const svg = d3.select('#matrix-svg');
+  const matrixArea = document.getElementById('matrix-area');
+  const infoPanel = document.getElementById('info-panel');
+  const infoContent = document.getElementById('info-content');
+
+  function renderMatrix() {
+    svg.selectAll('*').remove();
+
+    const cells = zz.getActiveCells(currentTime);
+    const links = zz.getActiveLinks(currentTime, activeDims);
+    const connectionMap = buildConnectionMap(cells, links);
+    const sorted = sortCharacters(cells, connectionMap);
+    const n = sorted.length;
+
+    if (n === 0) {
+      svg.attr('width', 400).attr('height', 200);
+      svg.append('text')
+        .attr('x', 200).attr('y', 100)
+        .attr('text-anchor', 'middle')
+        .attr('fill', '#555')
+        .attr('font-size', 14)
+        .text('No active characters at this time.');
+      return;
+    }
+
+    // Cell size adapts to character count
+    const maxCellSize = 28;
+    const minCellSize = 14;
+    const availableHeight = matrixArea.clientHeight - 60;
+    const availableWidth = matrixArea.clientWidth - 60;
+    const labelSpace = 130; // space for rotated labels
+    const factionBarWidth = 4;
+
+    let cellSize = Math.min(maxCellSize, Math.floor((Math.min(availableHeight, availableWidth) - labelSpace - 20) / n));
+    cellSize = Math.max(minCellSize, Math.min(cellSize, maxCellSize));
+
+    const gridSize = n * cellSize;
+    const marginLeft = labelSpace + factionBarWidth + 6;
+    const marginTop = labelSpace + factionBarWidth + 6;
+    const totalWidth = marginLeft + gridSize + 20;
+    const totalHeight = marginTop + gridSize + 20;
+
+    svg.attr('width', totalWidth).attr('height', totalHeight);
+
+    const g = svg.append('g');
+
+    // ID -> index map
+    const idToIndex = new Map();
+    sorted.forEach((c, i) => idToIndex.set(c.id, i));
+
+    // Validate selected character
+    if (selectedCharId && !idToIndex.has(selectedCharId)) {
+      selectedCharId = null;
+      selectedCharIndex = -1;
+    }
+    if (selectedCharId) {
+      selectedCharIndex = idToIndex.get(selectedCharId);
+    }
+
+    // ── Background crosshair highlights ──
+    const highlightGroup = g.append('g').attr('class', 'highlights');
+
+    // ── Grid background ──
+    g.append('rect')
+      .attr('x', marginLeft)
+      .attr('y', marginTop)
+      .attr('width', gridSize)
+      .attr('height', gridSize)
+      .attr('fill', '#0e0f1e')
+      .attr('rx', 2);
+
+    // ── Grid lines ──
+    const gridLines = g.append('g').attr('class', 'grid-lines');
+    for (let i = 0; i <= n; i++) {
+      gridLines.append('line')
+        .attr('x1', marginLeft).attr('y1', marginTop + i * cellSize)
+        .attr('x2', marginLeft + gridSize).attr('y2', marginTop + i * cellSize)
+        .attr('stroke', '#181a2e').attr('stroke-width', 0.5);
+      gridLines.append('line')
+        .attr('x1', marginLeft + i * cellSize).attr('y1', marginTop)
+        .attr('x2', marginLeft + i * cellSize).attr('y2', marginTop + gridSize)
+        .attr('stroke', '#181a2e').attr('stroke-width', 0.5);
+    }
+
+    // ── Faction color bars (left side - rows) ──
+    sorted.forEach((c, i) => {
+      g.append('rect')
+        .attr('x', marginLeft - factionBarWidth - 2)
+        .attr('y', marginTop + i * cellSize)
+        .attr('width', factionBarWidth)
+        .attr('height', cellSize)
+        .attr('fill', c.factionColor)
+        .attr('opacity', 0.7);
+    });
+
+    // ── Faction color bars (top - columns) ──
+    sorted.forEach((c, i) => {
+      g.append('rect')
+        .attr('x', marginLeft + i * cellSize)
+        .attr('y', marginTop - factionBarWidth - 2)
+        .attr('width', cellSize)
+        .attr('height', factionBarWidth)
+        .attr('fill', c.factionColor)
+        .attr('opacity', 0.7);
+    });
+
+    // ── Row labels (left side) ──
+    const rowLabels = g.append('g').attr('class', 'row-labels');
+    sorted.forEach((c, i) => {
+      const labelText = c.name.length > 16 ? c.name.substring(0, 15) + '\u2026' : c.name;
+      const label = rowLabels.append('text')
+        .attr('class', 'matrix-label')
+        .attr('x', marginLeft - factionBarWidth - 8)
+        .attr('y', marginTop + i * cellSize + cellSize / 2)
+        .attr('text-anchor', 'end')
+        .attr('dominant-baseline', 'middle')
+        .attr('fill', c.factionColor)
+        .attr('opacity', 0.85)
+        .attr('font-size', Math.min(11, cellSize - 2))
+        .text(labelText);
+
+      if (selectedCharId === c.id) {
+        label.classed('selected', true).attr('fill', '#fff');
+      }
+
+      label.on('click', () => {
+        selectedCharId = (selectedCharId === c.id) ? null : c.id;
+        selectedCharIndex = selectedCharId ? i : -1;
+        renderMatrix();
+      });
+    });
+
+    // ── Column labels (top, rotated) ──
+    const colLabels = g.append('g').attr('class', 'col-labels');
+    sorted.forEach((c, i) => {
+      const labelText = c.name.length > 16 ? c.name.substring(0, 15) + '\u2026' : c.name;
+      const label = colLabels.append('text')
+        .attr('class', 'matrix-label')
+        .attr('x', 0)
+        .attr('y', 0)
+        .attr('text-anchor', 'start')
+        .attr('dominant-baseline', 'middle')
+        .attr('fill', c.factionColor)
+        .attr('opacity', 0.85)
+        .attr('font-size', Math.min(11, cellSize - 2))
+        .attr('transform',
+          'translate(' + (marginLeft + i * cellSize + cellSize / 2) + ',' + (marginTop - factionBarWidth - 8) + ') rotate(-90)')
+        .text(labelText);
+
+      if (selectedCharId === c.id) {
+        label.classed('selected', true).attr('fill', '#fff');
+      }
+
+      label.on('click', () => {
+        selectedCharId = (selectedCharId === c.id) ? null : c.id;
+        selectedCharIndex = selectedCharId ? i : -1;
+        renderMatrix();
+      });
+    });
+
+    // ── Draw cells ──
+    const cellsGroup = g.append('g').attr('class', 'cells');
+    const dimList = ZZ_DIMENSIONS.filter(d => activeDims.has(d.id));
+    const activeDimCount = dimList.length;
+
+    for (let row = 0; row < n; row++) {
+      for (let col = 0; col < n; col++) {
+        const x = marginLeft + col * cellSize;
+        const y = marginTop + row * cellSize;
+        const charA = sorted[row];
+        const charB = sorted[col];
+
+        if (row === col) {
+          // Diagonal - self cell
+          cellsGroup.append('rect')
+            .attr('x', x + 1).attr('y', y + 1)
+            .attr('width', cellSize - 2).attr('height', cellSize - 2)
+            .attr('fill', charA.factionColor)
+            .attr('opacity', 0.12)
+            .attr('rx', 1);
+
+          // Small diagonal line
+          cellsGroup.append('line')
+            .attr('x1', x + 2).attr('y1', y + cellSize - 2)
+            .attr('x2', x + cellSize - 2).attr('y2', y + 2)
+            .attr('stroke', charA.factionColor)
+            .attr('stroke-width', 0.8)
+            .attr('opacity', 0.3);
+          continue;
+        }
+
+        const pairKey = getPairKey(charA.id, charB.id);
+        const dims = connectionMap.get(pairKey);
+
+        if (dims && dims.size > 0) {
+          // Background fill for connected cells
+          cellsGroup.append('rect')
+            .attr('x', x + 0.5).attr('y', y + 0.5)
+            .attr('width', cellSize - 1).attr('height', cellSize - 1)
+            .attr('fill', '#fff')
+            .attr('opacity', 0.03)
+            .attr('rx', 1);
+
+          // Draw dimension dots
+          const connDims = dimList.filter(d => dims.has(d.id));
+          const dotCount = connDims.length;
+
+          if (dotCount === 1) {
+            // Single dot centered
+            const dotR = Math.min(cellSize * 0.28, 5);
+            cellsGroup.append('circle')
+              .attr('cx', x + cellSize / 2)
+              .attr('cy', y + cellSize / 2)
+              .attr('r', dotR)
+              .attr('fill', connDims[0].color)
+              .attr('opacity', 0.85);
+          } else if (dotCount <= 4 && cellSize >= 16) {
+            // Arrange in a 2x2 mini grid
+            const padding = cellSize * 0.22;
+            const dotR = Math.min(cellSize * 0.18, 3.5);
+            const positions = [
+              [x + padding, y + padding],
+              [x + cellSize - padding, y + padding],
+              [x + padding, y + cellSize - padding],
+              [x + cellSize - padding, y + cellSize - padding],
+            ];
+            connDims.forEach((d, di) => {
+              if (di < 4) {
+                cellsGroup.append('circle')
+                  .attr('cx', positions[di][0])
+                  .attr('cy', positions[di][1])
+                  .attr('r', dotR)
+                  .attr('fill', d.color)
+                  .attr('opacity', 0.85);
+              }
+            });
+          } else if (dotCount <= 6 && cellSize >= 18) {
+            // Arrange in 2x3 or 3x2
+            const dotR = Math.min(cellSize * 0.14, 2.8);
+            const cols = dotCount <= 4 ? 2 : 3;
+            const rows = Math.ceil(dotCount / cols);
+            const stepX = (cellSize - 4) / (cols + 1);
+            const stepY = (cellSize - 4) / (rows + 1);
+            connDims.forEach((d, di) => {
+              const dcol = di % cols;
+              const drow = Math.floor(di / cols);
+              cellsGroup.append('circle')
+                .attr('cx', x + 2 + stepX * (dcol + 1))
+                .attr('cy', y + 2 + stepY * (drow + 1))
+                .attr('r', dotR)
+                .attr('fill', d.color)
+                .attr('opacity', 0.85);
+            });
+          } else {
+            // Very small cells or many dims: use colored segments
+            const segW = (cellSize - 2) / dotCount;
+            connDims.forEach((d, di) => {
+              cellsGroup.append('rect')
+                .attr('x', x + 1 + di * segW)
+                .attr('y', y + 1)
+                .attr('width', segW)
+                .attr('height', cellSize - 2)
+                .attr('fill', d.color)
+                .attr('opacity', 0.5)
+                .attr('rx', 0.5);
+            });
+          }
+        }
+      }
+    }
+
+    // ── Hover overlay ── (transparent rects for mouse interaction)
+    const hoverGroup = g.append('g').attr('class', 'hover-overlay');
+
+    // One rect per cell for hover detection
+    for (let row = 0; row < n; row++) {
+      for (let col = 0; col < n; col++) {
+        const x = marginLeft + col * cellSize;
+        const y = marginTop + row * cellSize;
+
+        hoverGroup.append('rect')
+          .attr('x', x).attr('y', y)
+          .attr('width', cellSize).attr('height', cellSize)
+          .attr('fill', 'transparent')
+          .attr('cursor', 'pointer')
+          .on('mouseenter', function() {
+            hoveredRow = row;
+            hoveredCol = col;
+            hoveredCell = { row, col };
+            updateHighlights(sorted, n, cellSize, marginLeft, marginTop, gridSize, connectionMap);
+            showInfoPanel(sorted[row], sorted[col], connectionMap);
+          })
+          .on('mouseleave', function() {
+            hoveredRow = -1;
+            hoveredCol = -1;
+            hoveredCell = null;
+            updateHighlights(sorted, n, cellSize, marginLeft, marginTop, gridSize, connectionMap);
+            hideInfoPanel();
+          })
+          .on('click', function() {
+            const charId = sorted[row].id;
+            selectedCharId = (selectedCharId === charId) ? null : charId;
+            selectedCharIndex = selectedCharId ? idToIndex.get(selectedCharId) : -1;
+            renderMatrix();
+          });
+      }
+    }
+
+    // ── Selected character highlight ──
+    if (selectedCharId !== null && idToIndex.has(selectedCharId)) {
+      const si = idToIndex.get(selectedCharId);
+      const selColor = sorted[si].factionColor;
+
+      // Row highlight
+      highlightGroup.append('rect')
+        .attr('x', marginLeft)
+        .attr('y', marginTop + si * cellSize)
+        .attr('width', gridSize)
+        .attr('height', cellSize)
+        .attr('fill', selColor)
+        .attr('opacity', 0.08)
+        .attr('pointer-events', 'none');
+
+      // Column highlight
+      highlightGroup.append('rect')
+        .attr('x', marginLeft + si * cellSize)
+        .attr('y', marginTop)
+        .attr('width', cellSize)
+        .attr('height', gridSize)
+        .attr('fill', selColor)
+        .attr('opacity', 0.08)
+        .attr('pointer-events', 'none');
+    }
+  }
+
+  // ── Crosshair highlight on hover ──
+  function updateHighlights(sorted, n, cellSize, marginLeft, marginTop, gridSize, connectionMap) {
+    // Use a dedicated overlay for hover highlights
+    d3.selectAll('.hover-highlight').remove();
+
+    if (hoveredRow < 0 && hoveredCol < 0) return;
+
+    const g = svg.select('.highlights');
+
+    if (hoveredRow >= 0) {
+      g.append('rect')
+        .attr('class', 'hover-highlight')
+        .attr('x', marginLeft)
+        .attr('y', marginTop + hoveredRow * cellSize)
+        .attr('width', gridSize)
+        .attr('height', cellSize)
+        .attr('fill', '#fff')
+        .attr('opacity', 0.04)
+        .attr('pointer-events', 'none');
+    }
+
+    if (hoveredCol >= 0) {
+      g.append('rect')
+        .attr('class', 'hover-highlight')
+        .attr('x', marginLeft + hoveredCol * cellSize)
+        .attr('y', marginTop)
+        .attr('width', cellSize)
+        .attr('height', gridSize)
+        .attr('fill', '#fff')
+        .attr('opacity', 0.04)
+        .attr('pointer-events', 'none');
+    }
+
+    // Hovered cell border
+    if (hoveredCell) {
+      const x = marginLeft + hoveredCell.col * cellSize;
+      const y = marginTop + hoveredCell.row * cellSize;
+      g.append('rect')
+        .attr('class', 'hover-highlight')
+        .attr('x', x + 0.5).attr('y', y + 0.5)
+        .attr('width', cellSize - 1).attr('height', cellSize - 1)
+        .attr('fill', 'none')
+        .attr('stroke', '#fff')
+        .attr('stroke-width', 1.5)
+        .attr('opacity', 0.5)
+        .attr('pointer-events', 'none')
+        .attr('rx', 1);
+    }
+  }
+
+  // ── Info panel ──
+  function showInfoPanel(charRow, charCol, connectionMap) {
+    if (!charRow || !charCol) { hideInfoPanel(); return; }
+
+    let html = '';
+    if (charRow.id === charCol.id) {
+      html += '<div class="info-title" style="color:' + charRow.factionColor + '">' + escapeHtml(charRow.name) + '</div>';
+      html += '<div class="info-char" style="font-size:11px; color:#666;">' + escapeHtml(charRow.subtitle) + '</div>';
+      html += '<div class="info-row" style="margin-top:6px;">';
+      html += '<span class="info-dot" style="background:' + charRow.factionColor + '"></span>';
+      html += '<span class="info-dim-label">' + escapeHtml(ZZ_FACTION_LABELS[charRow.faction] || charRow.faction) + '</span>';
+      html += '</div>';
+      html += '<div class="info-row"><span style="color:#666">' + escapeHtml(charRow.locationName) + '</span></div>';
+    } else {
+      html += '<div class="info-title">' + escapeHtml(charRow.name) + '</div>';
+      html += '<div class="info-char" style="margin-bottom:6px; color:#666;">\u2194 ' + escapeHtml(charCol.name) + '</div>';
+
+      const pairKey = getPairKey(charRow.id, charCol.id);
+      const dims = connectionMap.get(pairKey);
+
+      if (dims && dims.size > 0) {
+        const dimList = ZZ_DIMENSIONS.filter(d => dims.has(d.id));
+        dimList.forEach(d => {
+          html += '<div class="info-row">';
+          html += '<span class="info-dot" style="background:' + d.color + '"></span>';
+          html += '<span class="info-dim-label">' + d.label + '</span>';
+          html += '</div>';
+        });
+        html += '<div style="margin-top:6px; color:#555; font-size:10px;">' + dims.size + ' dimension' + (dims.size > 1 ? 's' : '') + ' shared</div>';
+      } else {
+        html += '<div class="info-none">No connections</div>';
+      }
+    }
+
+    infoContent.innerHTML = html;
+    infoPanel.classList.add('visible');
+  }
+
+  function hideInfoPanel() {
+    infoPanel.classList.remove('visible');
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  // ── Keyboard handling ──
+  document.addEventListener('keydown', function(e) {
+    const key = e.key;
+
+    switch (key) {
+      case 'ArrowLeft':
+        e.preventDefault();
+        if (currentTime > 0) {
+          currentTime--;
+          updateTimeDisplay();
+          renderMatrix();
+        }
+        break;
+
+      case 'ArrowRight':
+        e.preventDefault();
+        if (currentTime < 14) {
+          currentTime++;
+          updateTimeDisplay();
+          renderMatrix();
+        }
+        break;
+
+      case ' ':
+        e.preventDefault();
+        togglePlay();
+        break;
+
+      case '1': case '2': case '3': case '4': case '5': case '6': {
+        const idx = parseInt(key) - 1;
+        if (idx < ZZ_DIMENSIONS.length) {
+          e.preventDefault();
+          toggleDimension(ZZ_DIMENSIONS[idx].id);
+        }
+        break;
+      }
+
+      case 'Tab': {
+        e.preventDefault();
+        // Cycle selected character
+        const cells = zz.getActiveCells(currentTime);
+        const allDimsSet = new Set(ZZ_DIMENSIONS.map(d => d.id));
+        const links = zz.getActiveLinks(currentTime, activeDims);
+        const connectionMap = buildConnectionMap(cells, links);
+        const sorted = sortCharacters(cells, connectionMap);
+
+        if (sorted.length === 0) break;
+
+        if (selectedCharId === null) {
+          selectedCharId = sorted[0].id;
+          selectedCharIndex = 0;
+        } else {
+          const curIdx = sorted.findIndex(c => c.id === selectedCharId);
+          const nextIdx = (curIdx + 1) % sorted.length;
+          selectedCharId = sorted[nextIdx].id;
+          selectedCharIndex = nextIdx;
+        }
+        renderMatrix();
+        break;
+      }
+
+      case 's':
+      case 'S':
+        e.preventDefault();
+        cycleSortMode();
+        break;
+
+      case 'Escape':
+        e.preventDefault();
+        if (selectedCharId !== null) {
+          selectedCharId = null;
+          selectedCharIndex = -1;
+          renderMatrix();
+        } else {
+          window.location = '../index.html';
+        }
+        break;
+    }
+  });
+
+  // ── Resize handler ──
+  window.addEventListener('resize', zzDebounce(function() {
+    renderMatrix();
+  }, 150));
+
+  // ── Initial render ──
+  updateDimToggleUI();
+  updateTimeDisplay();
+  renderMatrix();
+
+})();
+</script>
+</body>
+</html>

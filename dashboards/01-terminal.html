@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ZZStructure Terminal v1.0</title>
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+@font-face {
+  font-family: 'Terminal';
+  src: local('Courier New'), local('Consolas'), local('monospace');
+}
+
+body {
+  background: #000;
+  color: #33ff33;
+  font-family: 'Courier New', Consolas, 'Liberation Mono', monospace;
+  font-size: 14px;
+  line-height: 1.4;
+  overflow: hidden;
+  height: 100vh;
+  width: 100vw;
+  position: relative;
+}
+
+/* CRT Scanline overlay */
+body::after {
+  content: '';
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: repeating-linear-gradient(
+    0deg,
+    rgba(0, 0, 0, 0.15) 0px,
+    rgba(0, 0, 0, 0.15) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+  pointer-events: none;
+  z-index: 1000;
+}
+
+/* CRT flicker */
+@keyframes flicker {
+  0% { opacity: 0.97; }
+  5% { opacity: 0.95; }
+  10% { opacity: 0.98; }
+  15% { opacity: 0.96; }
+  20% { opacity: 0.99; }
+  100% { opacity: 0.98; }
+}
+
+body::before {
+  content: '';
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: radial-gradient(ellipse at center, transparent 0%, rgba(0,0,0,0.3) 100%);
+  pointer-events: none;
+  z-index: 999;
+  animation: flicker 0.15s infinite;
+}
+
+#terminal {
+  padding: 8px 12px;
+  height: 100vh;
+  overflow-y: auto;
+  position: relative;
+  z-index: 1;
+  white-space: pre;
+  font-variant-ligatures: none;
+}
+
+/* Scrollbar styling */
+#terminal::-webkit-scrollbar { width: 6px; }
+#terminal::-webkit-scrollbar-track { background: #0a0a0a; }
+#terminal::-webkit-scrollbar-thumb { background: #1a3a1a; }
+
+/* Blinking cursor */
+@keyframes blink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+.cursor {
+  display: inline;
+  animation: blink 1s step-end infinite;
+  color: #33ff33;
+}
+
+/* Flash red on failed traversal */
+@keyframes flash-red {
+  0% { color: #ff3333; }
+  100% { color: #33ff33; }
+}
+.flash-error {
+  animation: flash-red 0.3s ease-out;
+}
+
+/* Colors */
+.green { color: #33ff33; }
+.amber { color: #ffaa00; }
+.dim { color: #1a6b1a; }
+.bright { color: #66ff66; }
+.red { color: #ff3333; }
+.cyan { color: #33ffff; }
+.white { color: #cccccc; }
+.selected { color: #000; background: #33ff33; }
+.dim-label { color: #888888; }
+
+/* Dimension colors */
+.dim-command { color: #ff6b6b; }
+.dim-bond { color: #48dbfb; }
+.dim-locale { color: #1dd1a1; }
+.dim-rivalry { color: #feca57; }
+.dim-lineage { color: #c56cf0; }
+.dim-mission { color: #ff6b9d; }
+
+/* Active dimension highlight */
+.dim-active { text-decoration: underline; }
+
+/* Help overlay */
+#help-overlay {
+  display: none;
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(0, 0, 0, 0.92);
+  z-index: 500;
+  justify-content: center;
+  align-items: center;
+  white-space: pre;
+  font-family: 'Courier New', Consolas, monospace;
+  font-size: 14px;
+  color: #33ff33;
+}
+#help-overlay.visible { display: flex; }
+#help-content {
+  border: 1px solid #33ff33;
+  padding: 20px 30px;
+  max-width: 70ch;
+}
+
+/* Back link */
+#back-link {
+  position: fixed;
+  top: 4px;
+  right: 12px;
+  z-index: 100;
+  color: #1a6b1a;
+  text-decoration: none;
+  font-family: 'Courier New', Consolas, monospace;
+  font-size: 12px;
+}
+#back-link:hover { color: #33ff33; }
+</style>
+</head>
+<body>
+
+<a href="../index.html" id="back-link">[ESC] &lt; INDEX</a>
+
+<div id="terminal"></div>
+
+<div id="help-overlay">
+<div id="help-content"></div>
+</div>
+
+<script src="../shared/data.js"></script>
+<script src="../shared/zzengine.js"></script>
+<script>
+(function() {
+  'use strict';
+
+  const zz = createZZ();
+
+  // ── State ──
+  let currentTime = 5;
+  let currentCellId = 'cassian';
+  let activeDimIndex = 0;
+  let showRank = false;
+  let showHelp = false;
+
+  const dimIds = ZZ_DIMENSIONS.map(d => d.id);
+
+  function getActiveDimId() { return dimIds[activeDimIndex]; }
+
+  // ── Utility ──
+  function pad(str, len, ch) {
+    ch = ch || ' ';
+    str = String(str);
+    while (str.length < len) str += ch;
+    return str;
+  }
+
+  function rpad(str, len) {
+    str = String(str);
+    if (str.length >= len) return str.substring(0, len);
+    return str + ' '.repeat(len - str.length);
+  }
+
+  function lpad(str, len) {
+    str = String(str);
+    if (str.length >= len) return str.substring(0, len);
+    return ' '.repeat(len - str.length) + str;
+  }
+
+  function escHtml(s) {
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  // ── Detect terminal width ──
+  function getWidth() {
+    // Approximate characters that fit
+    return Math.min(90, Math.floor(window.innerWidth / 8.4));
+  }
+
+  // ── Build the display ──
+  function render() {
+    const W = getWidth();
+    const innerW = W - 4; // inside the box-drawing borders
+
+    const timeline = ZZ_TIMELINE[currentTime];
+    const activeCells = zz.getActiveCells(currentTime);
+    const cell = zz.cells.get(currentCellId);
+    const cellState = cell ? cell.states[currentTime] : null;
+
+    // If current cell is not active at this time, pick first active cell
+    if (!cellState || !cellState.active) {
+      if (activeCells.length > 0) {
+        currentCellId = activeCells[0].id;
+      }
+    }
+
+    const activeCell = activeCells.find(c => c.id === currentCellId);
+    const dimLinks = activeCell ? zz.getAllDimensionLinks(currentCellId, currentTime) : {};
+    const activeDimId = getActiveDimId();
+
+    // Connected cells
+    const allDimsSet = new Set(dimIds);
+    const connectedSet = activeCell ? zz.getConnected(currentCellId, currentTime, allDimsSet) : new Set();
+    const connectedNames = [];
+    for (const cid of connectedSet) {
+      const c = zz.cells.get(cid);
+      if (c) connectedNames.push(c.name);
+    }
+
+    // Rank info
+    let rankInfo = null;
+    if (showRank && activeCell) {
+      rankInfo = zz.getRankForCell(currentCellId, activeDimId, currentTime);
+    }
+
+    // ── Build lines ──
+    const lines = [];
+
+    function hline(ch) {
+      return '\u2551' + ch.repeat(innerW) + '\u2551';
+    }
+    function topline() {
+      return '\u2554' + '\u2550'.repeat(innerW) + '\u2557';
+    }
+    function botline() {
+      return '\u255A' + '\u2550'.repeat(innerW) + '\u255D';
+    }
+    function midline() {
+      return '\u2560' + '\u2550'.repeat(innerW) + '\u2563';
+    }
+    function textline(content) {
+      // content is HTML - we need to calculate visible length
+      return content;
+    }
+    function blankline() {
+      return '\u2551' + ' '.repeat(innerW) + '\u2551';
+    }
+    function rawline(text) {
+      // text is plain - pad to innerW
+      const vis = text.length;
+      const padding = Math.max(0, innerW - vis);
+      return '\u2551' + escHtml(text) + ' '.repeat(padding) + '\u2551';
+    }
+    function htmlline(html, visibleLen) {
+      const padding = Math.max(0, innerW - visibleLen);
+      return '\u2551' + html + ' '.repeat(padding) + '\u2551';
+    }
+
+    // Header
+    lines.push('<span class="dim">' + topline() + '</span>');
+
+    const headerLeft = '  ZZSTRUCTURE TERMINAL v1.0';
+    const headerRight = 'TIME: ' + (timeline ? timeline.year : '??') + ' [' + (timeline ? timeline.label : '??') + ']  ';
+    const headerGap = Math.max(1, innerW - headerLeft.length - headerRight.length);
+    const headerText = headerLeft + ' '.repeat(headerGap) + headerRight;
+    lines.push('<span class="dim">\u2551</span><span class="bright">' + escHtml(headerLeft) + '</span>' +
+      ' '.repeat(headerGap) +
+      '<span class="amber">' + escHtml(headerRight) + '</span><span class="dim">\u2551</span>');
+
+    lines.push('<span class="dim">' + midline() + '</span>');
+    lines.push('<span class="dim">' + blankline() + '</span>');
+
+    // Cell info
+    if (activeCell) {
+      const cellLine = '  > CELL: ' + activeCell.name;
+      lines.push('<span class="dim">\u2551</span><span class="bright">  &gt; CELL: </span><span class="selected"> ' + escHtml(activeCell.name) + ' </span>' +
+        ' '.repeat(Math.max(0, innerW - cellLine.length - 2)) + '<span class="dim">\u2551</span>');
+
+      const subtitle = '    ' + (cell.subtitle || '');
+      lines.push('<span class="dim">\u2551</span><span class="dim-label">' + escHtml(subtitle) + '</span>' +
+        ' '.repeat(Math.max(0, innerW - subtitle.length)) + '<span class="dim">\u2551</span>');
+
+      const locName = activeCell.locationName || '??';
+      const facLabel = ZZ_FACTION_LABELS[activeCell.faction] || activeCell.faction;
+      const infoLine = '    Location: ' + locName + ' | Faction: ' + facLabel;
+      lines.push('<span class="dim">\u2551</span><span class="green">' + escHtml(infoLine) + '</span>' +
+        ' '.repeat(Math.max(0, innerW - infoLine.length)) + '<span class="dim">\u2551</span>');
+    } else {
+      const noCell = '  > NO ACTIVE CELLS AT THIS TIME';
+      lines.push('<span class="dim">\u2551</span><span class="red">' + escHtml(noCell) + '</span>' +
+        ' '.repeat(Math.max(0, innerW - noCell.length)) + '<span class="dim">\u2551</span>');
+    }
+
+    lines.push('<span class="dim">' + blankline() + '</span>');
+
+    // Dimensional neighbors
+    const dimHeader = '  \u2500\u2500 DIMENSIONAL NEIGHBORS ';
+    const dimHeaderFill = '\u2500'.repeat(Math.max(0, innerW - dimHeader.length));
+    lines.push('<span class="dim">\u2551</span><span class="amber">' + escHtml(dimHeader) + escHtml(dimHeaderFill) + '</span><span class="dim">\u2551</span>');
+
+    for (let i = 0; i < ZZ_DIMENSIONS.length; i++) {
+      const dim = ZZ_DIMENSIONS[i];
+      const nb = dimLinks[dim.id] || { posward: null, negward: null };
+      const isActive = (i === activeDimIndex);
+
+      const negName = nb.negward ? (zz.cells.get(nb.negward)?.name || nb.negward) : null;
+      const posName = nb.posward ? (zz.cells.get(nb.posward)?.name || nb.posward) : null;
+
+      let content;
+      if (!negName && !posName) {
+        content = '(not connected)';
+      } else {
+        const negPart = negName ? ('\u2190 ' + negName) : '(none)';
+        const posPart = posName ? ('\u2192 ' + posName) : '(none)';
+        content = negPart + '     ' + posPart;
+      }
+
+      const dimLabel = '[' + dim.id + ']';
+      const prefix = '  ' + rpad(dimLabel, 12);
+      const visLen = prefix.length + content.length;
+
+      const dimClass = 'dim-' + dim.id;
+      const activeClass = isActive ? ' dim-active' : '';
+      const numHint = isActive ? '<span class="bright">' + (i + 1) + '</span>' : '<span class="dim-label">' + (i + 1) + '</span>';
+
+      lines.push(
+        '<span class="dim">\u2551</span>' +
+        numHint +
+        '<span class="' + dimClass + activeClass + '"> ' + escHtml(rpad(dimLabel, 11)) + '</span>' +
+        '<span class="green">' + escHtml(content) + '</span>' +
+        ' '.repeat(Math.max(0, innerW - visLen - 1)) +
+        '<span class="dim">\u2551</span>'
+      );
+    }
+
+    lines.push('<span class="dim">' + blankline() + '</span>');
+
+    // Rank display
+    if (showRank && activeCell) {
+      const rankHeader = '  \u2500\u2500 ACTIVE RANK [' + activeDimId + '] ';
+      const rankHeaderFill = '\u2500'.repeat(Math.max(0, innerW - rankHeader.length));
+      lines.push('<span class="dim">\u2551</span><span class="amber">' + escHtml(rankHeader) + escHtml(rankHeaderFill) + '</span><span class="dim">\u2551</span>');
+
+      if (rankInfo) {
+        const rankParts = [];
+        for (const cid of rankInfo.cells) {
+          const c = zz.cells.get(cid);
+          const cname = c ? c.name : cid;
+          if (cid === currentCellId) {
+            rankParts.push('[' + cname.toUpperCase() + ']');
+          } else {
+            rankParts.push(cname);
+          }
+        }
+        let rankStr = '  ' + rankParts.join(' \u2192 ');
+        if (rankInfo.isCycle) rankStr += ' \u2192 (cycle)';
+
+        // Wrap if too long
+        while (rankStr.length > 0) {
+          const chunk = rankStr.substring(0, innerW);
+          const chunkLen = chunk.length;
+          // Highlight the selected cell
+          let htmlChunk = escHtml(chunk).replace(
+            /\[([A-Z0-9\s\-\'\u00C0-\u024F]+)\]/g,
+            '<span class="selected">[$1]</span>'
+          );
+          lines.push('<span class="dim">\u2551</span><span class="green">' + htmlChunk + '</span>' +
+            ' '.repeat(Math.max(0, innerW - chunkLen)) + '<span class="dim">\u2551</span>');
+          rankStr = rankStr.substring(innerW);
+        }
+      } else {
+        const noRank = '  (not part of any rank in this dimension)';
+        lines.push('<span class="dim">\u2551</span><span class="dim-label">' + escHtml(noRank) + '</span>' +
+          ' '.repeat(Math.max(0, innerW - noRank.length)) + '<span class="dim">\u2551</span>');
+      }
+
+      lines.push('<span class="dim">' + blankline() + '</span>');
+    }
+
+    // Connected cells
+    const connHeader = '  \u2500\u2500 CONNECTED CELLS ';
+    const connHeaderFill = '\u2500'.repeat(Math.max(0, innerW - connHeader.length));
+    lines.push('<span class="dim">\u2551</span><span class="amber">' + escHtml(connHeader) + escHtml(connHeaderFill) + '</span><span class="dim">\u2551</span>');
+
+    if (connectedNames.length > 0) {
+      let connStr = '  ' + connectedNames.join(', ');
+      // Wrap
+      while (connStr.length > 0) {
+        const chunk = connStr.substring(0, innerW);
+        lines.push('<span class="dim">\u2551</span><span class="cyan">' + escHtml(chunk) + '</span>' +
+          ' '.repeat(Math.max(0, innerW - chunk.length)) + '<span class="dim">\u2551</span>');
+        connStr = connStr.substring(innerW);
+      }
+    } else {
+      const noConn = '  (no connections)';
+      lines.push('<span class="dim">\u2551</span><span class="dim-label">' + escHtml(noConn) + '</span>' +
+        ' '.repeat(Math.max(0, innerW - noConn.length)) + '<span class="dim">\u2551</span>');
+    }
+
+    lines.push('<span class="dim">' + blankline() + '</span>');
+
+    // Active cells list
+    const listHeader = '  \u2500\u2500 ACTIVE CELLS (' + activeCells.length + ') ';
+    const listHeaderFill = '\u2500'.repeat(Math.max(0, innerW - listHeader.length));
+    lines.push('<span class="dim">\u2551</span><span class="amber">' + escHtml(listHeader) + escHtml(listHeaderFill) + '</span><span class="dim">\u2551</span>');
+
+    for (const ac of activeCells) {
+      const marker = (ac.id === currentCellId) ? '  > ' : '    ';
+      const cellText = marker + ac.name;
+      const cls = (ac.id === currentCellId) ? 'bright' : 'dim-label';
+      lines.push('<span class="dim">\u2551</span><span class="' + cls + '">' + escHtml(cellText) + '</span>' +
+        ' '.repeat(Math.max(0, innerW - cellText.length)) + '<span class="dim">\u2551</span>');
+    }
+
+    lines.push('<span class="dim">' + blankline() + '</span>');
+
+    // Footer
+    lines.push('<span class="dim">' + midline() + '</span>');
+
+    const foot1 = '  h/l: prev/next time  j/k: prev/next cell  1-6: dimension';
+    const foot2 = '  ENTER: posward  BACKSPACE: negward  TAB: cycle dim';
+    const foot3 = '  SPACE: toggle rank  ?: help  ESC: index';
+
+    for (const f of [foot1, foot2, foot3]) {
+      lines.push('<span class="dim">\u2551</span><span class="dim-label">' + escHtml(f) + '</span>' +
+        ' '.repeat(Math.max(0, innerW - f.length)) + '<span class="dim">\u2551</span>');
+    }
+
+    lines.push('<span class="dim">' + botline() + '</span>');
+
+    // Status line
+    const statusText = ' DIM: ' + activeDimId.toUpperCase() + '  |  CELL: ' + (activeCell ? activeCell.name : 'NONE') + '  |  T=' + currentTime;
+    lines.push('<span class="amber">' + escHtml(statusText) + '</span><span class="cursor">\u2588</span>');
+
+    document.getElementById('terminal').innerHTML = lines.join('\n');
+  }
+
+  // ── Flash error ──
+  function flashError() {
+    const el = document.getElementById('terminal');
+    el.classList.add('flash-error');
+    setTimeout(() => el.classList.remove('flash-error'), 300);
+  }
+
+  // ── Help overlay ──
+  function renderHelp() {
+    const helpLines = [
+      '',
+      '  ZZSTRUCTURE TERMINAL v1.0 -- KEYBOARD REFERENCE',
+      '  ================================================',
+      '',
+      '  NAVIGATION:',
+      '    h / ArrowLeft     Previous time period',
+      '    l / ArrowRight    Next time period',
+      '    j / ArrowDown     Previous cell in active list',
+      '    k / ArrowUp       Next cell in active list',
+      '',
+      '  DIMENSIONS:',
+      '    1-6               Select dimension directly',
+      '                      1=command 2=bond 3=locale',
+      '                      4=rivalry 5=lineage 6=mission',
+      '    Tab               Cycle through dimensions',
+      '',
+      '  TRAVERSAL:',
+      '    Enter             Traverse posward along dim',
+      '    Backspace         Traverse negward along dim',
+      '',
+      '  DISPLAY:',
+      '    Space             Toggle rank view for dim',
+      '    ?                 Toggle this help screen',
+      '    Escape            Return to index',
+      '',
+      '  Press any key to close this help.',
+      '',
+    ];
+    document.getElementById('help-content').textContent = helpLines.join('\n');
+  }
+
+  function toggleHelp() {
+    showHelp = !showHelp;
+    document.getElementById('help-overlay').classList.toggle('visible', showHelp);
+    if (showHelp) renderHelp();
+  }
+
+  // ── Keyboard handler ──
+  document.addEventListener('keydown', function(e) {
+    // If help is showing, close on any key
+    if (showHelp) {
+      showHelp = false;
+      document.getElementById('help-overlay').classList.remove('visible');
+      e.preventDefault();
+      return;
+    }
+
+    const key = e.key;
+    const activeCells = zz.getActiveCells(currentTime);
+    const currentIndex = activeCells.findIndex(c => c.id === currentCellId);
+
+    switch (key) {
+      case 'h':
+      case 'ArrowLeft':
+        e.preventDefault();
+        if (currentTime > 0) {
+          currentTime--;
+          // Ensure current cell is valid
+          const cells = zz.getActiveCells(currentTime);
+          if (!cells.find(c => c.id === currentCellId) && cells.length > 0) {
+            currentCellId = cells[0].id;
+          }
+          showRank = false;
+          render();
+        } else {
+          flashError();
+        }
+        break;
+
+      case 'l':
+      case 'ArrowRight':
+        e.preventDefault();
+        if (currentTime < 14) {
+          currentTime++;
+          const cells = zz.getActiveCells(currentTime);
+          if (!cells.find(c => c.id === currentCellId) && cells.length > 0) {
+            currentCellId = cells[0].id;
+          }
+          showRank = false;
+          render();
+        } else {
+          flashError();
+        }
+        break;
+
+      case 'j':
+      case 'ArrowDown':
+        e.preventDefault();
+        if (activeCells.length > 0) {
+          const nextIndex = (currentIndex + 1) % activeCells.length;
+          currentCellId = activeCells[nextIndex].id;
+          showRank = false;
+          render();
+        }
+        break;
+
+      case 'k':
+      case 'ArrowUp':
+        e.preventDefault();
+        if (activeCells.length > 0) {
+          const prevIndex = (currentIndex - 1 + activeCells.length) % activeCells.length;
+          currentCellId = activeCells[prevIndex].id;
+          showRank = false;
+          render();
+        }
+        break;
+
+      case '1': case '2': case '3': case '4': case '5': case '6':
+        e.preventDefault();
+        activeDimIndex = parseInt(key) - 1;
+        render();
+        break;
+
+      case 'Tab':
+        e.preventDefault();
+        activeDimIndex = (activeDimIndex + 1) % 6;
+        render();
+        break;
+
+      case 'Enter':
+        e.preventDefault();
+        if (currentCellId) {
+          const dimId = getActiveDimId();
+          const nb = zz.getNeighbors(currentCellId, dimId, currentTime);
+          if (nb.posward) {
+            // Verify posward cell is active
+            const cells = zz.getActiveCells(currentTime);
+            if (cells.find(c => c.id === nb.posward)) {
+              currentCellId = nb.posward;
+              render();
+            } else {
+              flashError();
+            }
+          } else {
+            flashError();
+          }
+        }
+        break;
+
+      case 'Backspace':
+        e.preventDefault();
+        if (currentCellId) {
+          const dimId = getActiveDimId();
+          const nb = zz.getNeighbors(currentCellId, dimId, currentTime);
+          if (nb.negward) {
+            const cells = zz.getActiveCells(currentTime);
+            if (cells.find(c => c.id === nb.negward)) {
+              currentCellId = nb.negward;
+              render();
+            } else {
+              flashError();
+            }
+          } else {
+            flashError();
+          }
+        }
+        break;
+
+      case ' ':
+        e.preventDefault();
+        showRank = !showRank;
+        render();
+        break;
+
+      case '?':
+        e.preventDefault();
+        toggleHelp();
+        break;
+
+      case 'Escape':
+        e.preventDefault();
+        window.location = '../index.html';
+        break;
+    }
+  });
+
+  // ── Handle resize ──
+  window.addEventListener('resize', zzDebounce(render, 100));
+
+  // ── Initial render ──
+  render();
+
+})();
+</script>
+</body>
+</html>
